@@ -1,0 +1,24 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+
+# dbt artifacts (generated on every run)
+target/
+dbt_packages/
+logs/
+.user.yml
+
+# local DuckDB warehouse
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+warehouse/
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
