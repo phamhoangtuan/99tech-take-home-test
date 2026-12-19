@@ -1,0 +1,94 @@
+SHELL := /bin/sh
+
+UV ?= uv
+DBT = DBT_PROFILES_DIR=. $(UV) run dbt
+DBT_FLAGS ?= --no-use-colors
+
+.PHONY: help setup format lint check load-finance load-batch-1 load-batch-2 \
+	build run test snapshot full-refresh summary finance-report \
+	verify-incremental reset clean
+
+help:
+	@echo "Jaffle Shop dbt project targets:"
+	@echo "  setup               Install Python dependencies with uv (.venv)"
+	@echo "  format              Format Python (ruff) and SQL (sqlfluff fix)"
+	@echo "  lint                Check Python and SQL formatting and lint"
+	@echo "  load-finance        Load Finance reference revenue CSV into raw"
+	@echo "  load-batch-1        Load batch_1 CDC events and customer export"
+	@echo "  load-batch-2        Load batch_2 (only after building on batch_1)"
+	@echo "  build               dbt build (models, snapshot and tests)"
+	@echo "  run                 dbt run (models and snapshot only)"
+	@echo "  test                dbt test (tests only)"
+	@echo "  snapshot            dbt snapshot (customer history)"
+	@echo "  summary             Warehouse row counts and Finance reconciliation"
+	@echo "  finance-report      Detailed Finance difference analysis"
+	@echo "  full-refresh        dbt build --full-refresh (rebuilds local tables)"
+	@echo "  verify-incremental  Compare current DB with a full refresh in a temp copy"
+	@echo "  reset               Delete the local DuckDB warehouse file"
+	@echo "  clean               Delete warehouse and dbt artifacts"
+
+setup:
+	$(UV) sync
+
+format:
+	$(UV) run ruff format scripts
+	$(UV) run ruff check --fix scripts
+	DBT_PROFILES_DIR=. $(UV) run sqlfluff fix models snapshots tests
+
+lint:
+	$(UV) run ruff format --check scripts
+	$(UV) run ruff check scripts
+	DBT_PROFILES_DIR=. $(UV) run sqlfluff lint models snapshots tests
+
+check: lint
+
+load-finance:
+	$(UV) run python scripts/load_batch.py finance
+
+load-batch-1:
+	$(UV) run python scripts/load_batch.py batch_1
+
+load-batch-2:
+	$(UV) run python scripts/load_batch.py batch_2
+
+build:
+	$(DBT) build $(DBT_FLAGS)
+
+run:
+	$(DBT) run $(DBT_FLAGS)
+
+test:
+	$(DBT) test $(DBT_FLAGS)
+
+snapshot:
+	$(DBT) snapshot $(DBT_FLAGS)
+
+full-refresh:
+	$(DBT) build --full-refresh $(DBT_FLAGS)
+
+summary:
+	$(UV) run python scripts/warehouse_summary.py
+
+finance-report:
+	$(UV) run python scripts/finance_diff_analysis.py
+
+verify-incremental:
+	@tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	mkdir -p "$$tmp/project"; \
+	rsync -a --exclude '.venv' --exclude 'target' --exclude 'logs' \
+		--exclude '.git' --exclude '*.duckdb*' --exclude '.DS_Store' \
+		"$(CURDIR)/" "$$tmp/project/"; \
+	cp "$(CURDIR)/jaffle_shop.duckdb" "$$tmp/project/jaffle_shop.duckdb"; \
+	( cd "$$tmp/project" && DBT_PROFILES_DIR=. \
+		"$(CURDIR)/.venv/bin/dbt" build --full-refresh --no-use-colors \
+		> full_refresh.log 2>&1 ) || { tail -30 "$$tmp/project/full_refresh.log"; exit 1; }; \
+	$(UV) run python scripts/compare_incremental_vs_full_refresh.py \
+		--incremental-db "$(CURDIR)/jaffle_shop.duckdb" \
+		--full-refresh-db "$$tmp/project/jaffle_shop.duckdb"
+
+reset:
+	rm -f jaffle_shop.duckdb jaffle_shop.duckdb.wal
+
+clean: reset
+	rm -rf target logs dbt_packages dbt_internal_packages
