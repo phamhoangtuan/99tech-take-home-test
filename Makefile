@@ -4,9 +4,11 @@ UV ?= uv
 DBT = DBT_PROFILES_DIR=. $(UV) run dbt
 DBT_FLAGS ?= --no-use-colors
 
+N ?= 20
+
 .PHONY: help setup format lint check load-finance load-batch-1 load-batch-2 \
 	build run test snapshot full-refresh summary finance-report \
-	verify-incremental reset clean
+	verify-incremental validate tables query preview reset clean
 
 help:
 	@echo "Jaffle Shop dbt project targets:"
@@ -22,8 +24,12 @@ help:
 	@echo "  snapshot            dbt snapshot (customer history)"
 	@echo "  summary             Warehouse row counts and Finance reconciliation"
 	@echo "  finance-report      Detailed Finance difference analysis"
+	@echo "  tables              List warehouse tables and views"
+	@echo "  query               Run SQL: make query Q=\"SELECT ... LIMIT 5\""
+	@echo "  preview             Preview rows: make preview TABLE=main.orders N=20"
 	@echo "  full-refresh        dbt build --full-refresh (rebuilds local tables)"
 	@echo "  verify-incremental  Compare current DB with a full refresh in a temp copy"
+	@echo "  validate            lint + build + verify-incremental"
 	@echo "  reset               Delete the local DuckDB warehouse file"
 	@echo "  clean               Delete warehouse and dbt artifacts"
 
@@ -71,6 +77,19 @@ summary:
 
 finance-report:
 	$(UV) run python scripts/finance_diff_analysis.py
+
+tables:
+	$(UV) run python scripts/query.py --tables
+
+query:
+	@test -n "$(Q)" || (echo 'Usage: make query Q="SELECT ..."'; exit 1)
+	$(UV) run python scripts/query.py "$(Q)"
+
+preview:
+	@test -n "$(TABLE)" || (echo 'Usage: make preview TABLE=main.orders N=20'; exit 1)
+	$(UV) run python scripts/query.py --table "$(TABLE)" --limit $(N)
+
+validate: lint build verify-incremental
 
 verify-incremental:
 	@tmp=$$(mktemp -d); \

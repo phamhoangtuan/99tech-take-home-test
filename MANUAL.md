@@ -134,12 +134,72 @@ uv run python scripts/compare_incremental_vs_full_refresh.py \
 rm -rf "$tmp"
 ```
 
+## 6. Query, validate and verify data
+
+### Query helpers (read-only)
+
+The query helper opens `jaffle_shop.duckdb` in read-only mode:
+
+```bash
+make tables                                          # list schemas/tables/views
+make preview TABLE=main.orders N=20                  # preview rows
+make preview TABLE=snapshots.customers_snapshot N=5
+make query Q="SELECT * FROM main.finance_daily_revenue LIMIT 10"
+make query Q="DESCRIBE main.orders"
+```
+
+Equivalent direct command: `uv run python scripts/query.py "SELECT ..."`.
+Use `--table`/`--limit`/`--tables` for the preview/list forms, and `--db path`
+to point at another DuckDB file.
+
+### Validation queries (expected after batch 2)
+
+```bash
+# Current-state counts: orders 3055 / 13 deleted; payments 3633
+make query Q="SELECT (SELECT COUNT(*) FROM main.orders) AS orders, (SELECT COUNT(*) FILTER (WHERE is_deleted) FROM main.orders) AS deleted, (SELECT COUNT(*) FROM main.payments) AS payments"
+
+# Snapshot history: 515 versions / 500 current / 15 closed
+make query Q="SELECT COUNT(*) AS versions, COUNT(*) FILTER (WHERE dbt_valid_to IS NULL) AS current_versions, COUNT(*) FILTER (WHERE dbt_valid_to IS NOT NULL) AS closed FROM snapshots.customers_snapshot"
+
+# Masked customer mart: email/phone/name never raw PII
+make preview TABLE=main.customer_history N=5
+
+# Dedupe check: 0 duplicate event_ids in each staging model
+make query Q="SELECT 'orders' AS source, COUNT(*) AS duplicate_events FROM (SELECT event_id FROM main.stg_cdc_orders GROUP BY 1 HAVING COUNT(*) > 1) UNION ALL SELECT 'payments', COUNT(*) FROM (SELECT event_id FROM main.stg_cdc_payments GROUP BY 1 HAVING COUNT(*) > 1)"
+
+# Finance reconciliation detail: 4 differing rows on 2018-04-13
+make query Q="SELECT order_date, payment_method, order_count, amount FROM main.finance_daily_revenue WHERE order_date = DATE '2018-04-13' ORDER BY payment_method"
+make summary
+make finance-report
+```
+
+`make summary` should show Finance 31 / mart 31 rows, differing rows 4 (all
+2018-04-13, mart lower); after batch 1 only it shows 31 differences, which is
+expected because the full reference period has not landed.
+
+### One-command validation and verification
+
+```bash
+make lint               # ruff + SQLFluff clean
+make build              # models + snapshot + 80 tests -> PASS=90
+make test               # 80 data tests only -> PASS=80
+make summary            # row counts + Finance reconciliation summary
+make verify-incremental # incremental DB vs full refresh in a temp copy -> PASS
+make validate           # lint + build + verify-incremental
+```
+
+`make build` runs the 77 generic schema tests and 3 singular assertion suites
+(CDC/current state, customer history, Finance revenue); failures return rows
+with `check_name`/`record_key`. To verify incremental correctness end to end,
+run `make validate` after loading both batches.
+
 ## Make targets
 
 Run `make help` for the list. Key targets: `setup`, `format`, `lint`
 (`check`), `load-finance`, `load-batch-1`, `load-batch-2`, `build`, `run`,
-`test`, `snapshot`, `summary`, `finance-report`, `verify-incremental`,
-`full-refresh` (rebuilds local DB), `reset`, `clean`.
+`test`, `snapshot`, `summary`, `finance-report`, `tables`, `query`,
+`preview`, `verify-incremental`, `validate`, `full-refresh` (rebuilds local
+DB), `reset`, `clean`.
 
 ## Troubleshooting
 
@@ -148,5 +208,7 @@ Run `make help` for the list. Key targets: `setup`, `format`, `lint`
   `make setup`.
 - **`Refusing to load batch_2 before batch_1`**: run `make load-batch-1` and
   build on it first.
-- **DuckDB CLI storage error**: use `uv run python ...` or `make summary`.
+- **DuckDB CLI storage error (version 999 vs 64–68)**: the system CLI/DBX is
+  older than the project's Python DuckDB 2.0.1. Use `make tables`,
+  `make preview`, `make query`, or `brew upgrade duckdb` for the CLI.
 - **Stale/broken warehouse**: `make reset` and rerun from step 2.
