@@ -17,9 +17,16 @@ models:
           - not_null
       - name: user_id
         description: Customer id that placed the order.
+        data_tests:
+          - not_null:
+              config:
+                where: "not is_deleted"
       - name: status
         description: Current order status; NULL only if never seen before deletion.
         data_tests:
+          - not_null:
+              config:
+                where: "not is_deleted"
           - accepted_values:
               arguments:
                 values: ['placed', 'shipped', 'completed', 'return_pending', 'returned']
@@ -27,8 +34,16 @@ models:
                 where: "not is_deleted"
       - name: created_at
         description: When the order was created (UTC).
+        data_tests:
+          - not_null:
+              config:
+                where: "not is_deleted"
       - name: updated_at
         description: When the order was last updated in the app database (UTC).
+        data_tests:
+          - not_null:
+              config:
+                where: "not is_deleted"
       - name: is_deleted
         description: True when the latest CDC event for this order is a delete.
         data_tests:
@@ -74,6 +89,7 @@ models:
       - name: payment_method
         description: Payment method.
         data_tests:
+          - not_null
           - accepted_values:
               arguments:
                 values: ['credit_card', 'bank_transfer', 'coupon', 'gift_card', 'apple_pay']
@@ -96,8 +112,12 @@ models:
                 values: ['stripe', 'adyen']
       - name: created_at
         description: When the payment was created (UTC).
+        data_tests:
+          - not_null
       - name: updated_at
         description: When the payment was last updated in the app database (UTC).
+        data_tests:
+          - not_null
       - name: is_deleted
         description: True when the latest CDC event for this payment is a delete.
         data_tests:
