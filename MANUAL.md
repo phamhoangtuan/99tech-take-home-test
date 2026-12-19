@@ -32,7 +32,7 @@ all Make targets set this for you.
 make reset          # delete jaffle_shop.duckdb
 make load-finance   # raw.finance_daily_revenue: 31 rows
 make load-batch-1   # raw: 3,861 order events, 3,948 payment events, 500 customers
-make build          # dbt build -> PASS=100, WARN=0, ERROR=0
+make build          # dbt build -> PASS=90, WARN=0, ERROR=0
 make summary
 ```
 
@@ -65,7 +65,7 @@ make finance-report
 ```
 
 Expected batch 2 build: `orders` merge `OK 2378`, `payments` merge
-`OK 1573`, snapshot `OK 15`, `PASS=100, WARN=0, ERROR=0`.
+`OK 1573`, snapshot `OK 15`, `PASS=90, WARN=0, ERROR=0`.
 
 Expected after batch 2: `orders` 3,055 (3,042 live, 13 deleted), `payments`
 3,633, `customers_snapshot` 515 (500 current, 15 closed), `customer_history`
@@ -87,10 +87,10 @@ uv run python scripts/finance_diff_analysis.py \
 ## 4. Tests
 
 ```bash
-make test           # dbt test only: 90 tests
-make build          # models + snapshot + 90 tests = 100 nodes
+make test           # dbt test only: 80 tests
+make build          # models + snapshot + 80 tests = 90 nodes
 DBT_PROFILES_DIR=. uv run dbt test --no-use-colors \
-  --select assert_finance_daily_revenue_matches_finance
+  --select assert_finance_daily_revenue
 ```
 
 ## 5. Verify incremental equals full refresh

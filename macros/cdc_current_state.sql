@@ -1,23 +1,11 @@
 {#
-    Reusable incremental "current state" query for CDC event models.
+    Incremental current-state query for deduplicated CDC events.
 
-    Arguments
-      source_relation  : relation with one row per CDC event (already
-                         deduplicated) exposing event_id, op, lsn, source_ts,
-                         id, _loaded_at and the business columns.
-      business_columns : payload columns in output order.
-
-    Behaviour
-      * One output row per id. Latest state = highest lsn for that id, never
-        last-ingested (events can arrive late with a lower lsn).
-      * Deletes (op = 'd') keep the last known business values and get
-        is_deleted = true.
-      * Incremental runs read only events loaded after the last processed
-        load timestamp, then combine them with the existing row for each
-        affected id as one more event in the lsn comparison. This makes late
-        arrivals safe and the merge idempotent.
-      * last_loaded_at is the highest load timestamp seen for the id, even
-        from events that lost the lsn comparison; it drives the watermark.
+    One row per id; winner = highest lsn (not last ingested), so late events
+    cannot overwrite newer state. Deletes keep last known business values and
+    set is_deleted. Incremental runs add the existing row per affected id to
+    the lsn comparison; last_loaded_at (max load timestamp seen for the id)
+    is the watermark.
 #}
 {% macro cdc_current_state(source_relation, business_columns) %}
 

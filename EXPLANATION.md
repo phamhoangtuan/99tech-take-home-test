@@ -103,17 +103,21 @@ and needs no secret, but collapses some changes (customer 97's two email
 versions both mask to `s***@mail.example`); a keyed salted hash and warehouse
 grants/policies are the production upgrade.
 
-**Tests** (90 total: 77 YAML generic + 13 singular in `tests/`):
-schema tests (uniqueness, not null, accepted values, conditional live-order
-fields); grain/value checks on revenue; Finance reconciliation test; current
-state vs recomputed history (macro-driven, catches incremental bugs);
-referential integrity (period-gated); unknown-customer allowlist; timestamp
-ordering; customer snapshot invariants (one current version, no overlapping
-ranges, current version matches latest export, masked mart has no raw PII).
-The Finance test (`assert_finance_daily_revenue_matches_finance.sql`) only
-runs once the full period is loaded and fails on any diff except under-counts
-on 2018-04-13; verified non-vacuous by perturbing one unaffected row (failed
-with 1 result).
+**Tests** (80 total: 77 YAML generic + 3 domain assertion suites in `tests/`):
+the generic tests cover uniqueness, not-null, accepted values and conditional
+live-order fields. Each singular suite returns one row per violated check
+(`check_name`, `record_key`):
+- `assert_cdc_current_state`: ingested >= source; order/payment timestamp
+  validity; period-gated payment->order reference; unknown-customer allowlist
+  (900–902); orders/payments incremental state vs recomputed history.
+- `assert_customer_history`: one current version per customer; no overlapping
+  validity ranges; snapshot current version matches latest export; masked mart
+  contains no raw PII / follows mask formats.
+- `assert_finance_daily_revenue`: unique grain; non-negative amount and
+  positive order count; reconciliation with Finance's CSV. Reconciliation only
+  activates once the full 10–16 Apr period is loaded and fails on any diff
+  except under-counts on 2018-04-13; verified non-vacuous by perturbing one
+  unaffected row (failed with 1 result).
 
 ## 5. Finance differences and most likely cause
 
@@ -158,7 +162,7 @@ differences both directions, schemas identical → PASS. Evidence:
 | `models/marts/finance_daily_revenue.sql` | Finance rules aggregate. |
 | `models/marts/customer_history.sql` + `macros/mask_pii.sql` | Masked SCD2 mart. |
 | `snapshots/customers_snapshot.sql` | dbt timestamp snapshot + invalidate. |
-| `tests/*.sql` | 13 singular tests (history consistency, Finance reconciliation, snapshot, PII, etc.). |
+| `tests/*.sql` | 3 domain assertion suites (CDC/current-state, customer history, Finance revenue). |
 | `scripts/warehouse_summary.py` | Row counts + Finance diff summary. |
 | `scripts/finance_diff_analysis.py` | Detailed gap evidence report. |
 | `scripts/compare_incremental_vs_full_refresh.py` | Count/schema/`EXCEPT ALL` comparison, non-zero exit on mismatch. |

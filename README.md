@@ -21,10 +21,10 @@ history with masked PII, and a daily revenue mart reconciled against Finance.
 uv sync                  # or: make setup
 make load-finance
 make load-batch-1
-make build               # PASS=100 (models, snapshot, 90 tests)
+make build               # PASS=90 (models, snapshot, 80 tests)
 make summary
 make load-batch-2        # only after building on batch 1
-make build               # incremental build -> PASS=100
+make build               # incremental build -> PASS=90
 make summary
 make finance-report
 make verify-incremental  # incremental DB vs full refresh -> PASS

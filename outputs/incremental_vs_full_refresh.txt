@@ -1,6 +1,6 @@
 Incremental vs full refresh comparison
-  incremental db : /Users/tuanpham/Works/take-home-test/jaffle_shop.duckdb
-  full refresh db: /private/var/folders/qs/s52q_ryn3dnbx7dwzsqm_3r00000gn/T/opencode/full_refresh_check/jaffle_shop.duckdb
+  incremental db : /Users/tuanpham/Works/99tech-take-home-test/jaffle_shop.duckdb
+  full refresh db: /var/folders/qs/s52q_ryn3dnbx7dwzsqm_3r00000gn/T/tmp.EA8jQBpWJv/project/jaffle_shop.duckdb
 
 table                    inc_rows full_rows inc_minus_full full_minus_inc schema_match  result
 orders                       3055      3055              0              0         True    PASS
