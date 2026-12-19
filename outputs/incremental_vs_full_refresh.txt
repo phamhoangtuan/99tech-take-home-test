@@ -1,0 +1,10 @@
+Incremental vs full refresh comparison
+  incremental db : /Users/tuanpham/Works/take-home-test/jaffle_shop.duckdb
+  full refresh db: /private/var/folders/qs/s52q_ryn3dnbx7dwzsqm_3r00000gn/T/opencode/full_refresh_check/jaffle_shop.duckdb
+
+table                    inc_rows full_rows inc_minus_full full_minus_inc schema_match  result
+orders                       3055      3055              0              0         True    PASS
+payments                     3633      3633              0              0         True    PASS
+finance_daily_revenue         120       120              0              0         True    PASS
+
+RESULT: PASS - incremental build equals full refresh
