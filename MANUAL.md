@@ -15,7 +15,8 @@ Python DuckDB 2.0.1 file format.
 ## 1. Setup
 
 ```bash
-git clone <repo-url> jaffle-shop && cd jaffle-shop
+git clone https://github.com/phamhoangtuan/99tech-take-home-test.git
+cd 99tech-take-home-test
 make setup                          # uv sync
 uv run dbt --version                # Core 1.12.8, duckdb 1.12.0
 make lint                           # ruff + sqlfluff checks (clean)

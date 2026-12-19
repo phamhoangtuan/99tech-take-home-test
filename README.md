@@ -1,5 +1,7 @@
 # Jaffle Shop dbt Take-Home
 
+Repository: [`phamhoangtuan/99tech-take-home-test`](https://github.com/phamhoangtuan/99tech-take-home-test)
+
 A dbt + DuckDB project that turns raw CDC events (`orders`, `payments`) and
 daily customer exports into incremental current-state models, SCD2 customer
 history with masked PII, and a daily revenue mart reconciled against Finance.
