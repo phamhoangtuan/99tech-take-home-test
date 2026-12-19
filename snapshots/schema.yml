@@ -1,0 +1,33 @@
+version: 2
+
+snapshots:
+  - name: customers_snapshot
+    description: >
+      SCD2 history of customer details, one row per customer version.
+      Built by dbt snapshot from int_customers_current using the timestamp
+      strategy on updated_at. dbt_valid_to IS NULL marks the current version.
+      Contains PII columns from stg_customers; access to this snapshot should
+      be restricted.
+    columns:
+      - name: id
+        description: "customers.id (not unique here: one row per version)."
+        data_tests:
+          - not_null
+      - name: dbt_scd_id
+        description: Surrogate key for a customer version.
+        data_tests:
+          - unique
+          - not_null
+      - name: dbt_valid_from
+        description: Start of validity (source updated_at when this version first appeared).
+        data_tests:
+          - not_null
+      - name: dbt_valid_to
+        description: >
+          End of validity (source updated_at of the next version, or the
+          snapshot run time if the customer vanished from the export); NULL
+          while current.
+      - name: email
+        description: PII - customer email at this version.
+      - name: phone
+        description: PII - customer phone at this version.
