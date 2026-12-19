@@ -18,11 +18,12 @@ Design notes
   the previous one, so customer history can be reconstructed later.
 * `raw.cdc_payments.gateway` is nullable because the source added it in batch 2.
 """
+
 from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
@@ -32,17 +33,43 @@ DATA_DIR = REPO_ROOT / "data"
 DEFAULT_DB = REPO_ROOT / "jaffle_shop.duckdb"
 
 ORDERS_COLUMNS = [
-    "event_id", "kafka_offset", "op", "lsn", "source_ts", "ingested_at",
-    "id", "user_id", "status", "created_at", "updated_at",
+    "event_id",
+    "kafka_offset",
+    "op",
+    "lsn",
+    "source_ts",
+    "ingested_at",
+    "id",
+    "user_id",
+    "status",
+    "created_at",
+    "updated_at",
 ]
 PAYMENTS_COLUMNS = [
-    "event_id", "kafka_offset", "op", "lsn", "source_ts", "ingested_at",
-    "id", "order_id", "payment_method", "amount", "status", "created_at",
-    "updated_at", "gateway",
+    "event_id",
+    "kafka_offset",
+    "op",
+    "lsn",
+    "source_ts",
+    "ingested_at",
+    "id",
+    "order_id",
+    "payment_method",
+    "amount",
+    "status",
+    "created_at",
+    "updated_at",
+    "gateway",
 ]
 CUSTOMER_COLUMNS = [
-    "id", "first_name", "last_name", "email", "phone", "created_at",
-    "updated_at", "is_test",
+    "id",
+    "first_name",
+    "last_name",
+    "email",
+    "phone",
+    "created_at",
+    "updated_at",
+    "is_test",
 ]
 FINANCE_COLUMNS = ["order_date", "payment_method", "order_count", "amount"]
 
@@ -74,9 +101,7 @@ def _select_list(
 ) -> str:
     """Validate the CSV header and build a SELECT list with NULLs for drift."""
     optional = OPTIONAL_CDC_COLUMNS[table]
-    missing = [
-        c for c in expected_columns if c not in csv_columns and c not in optional
-    ]
+    missing = [c for c in expected_columns if c not in csv_columns and c not in optional]
     unexpected = [c for c in csv_columns if c not in expected_columns]
     if missing or unexpected:
         raise ValueError(
@@ -106,9 +131,7 @@ def _create_tables(con: duckdb.DuckDBPyConnection) -> None:
             """
         )
     fin_defs = ", ".join(f'"{c}" VARCHAR' for c in FINANCE_COLUMNS)
-    con.execute(
-        f"CREATE TABLE IF NOT EXISTS raw.finance_daily_revenue ({fin_defs})"
-    )
+    con.execute(f"CREATE TABLE IF NOT EXISTS raw.finance_daily_revenue ({fin_defs})")
 
 
 def _load_table(
@@ -135,9 +158,7 @@ def _load_table(
         """,
         [batch, loaded_at, str(path)],
     )
-    rows = con.execute(
-        f"SELECT count(*) FROM raw.{table} WHERE _batch = ?", [batch]
-    ).fetchone()[0]
+    rows = con.execute(f"SELECT count(*) FROM raw.{table} WHERE _batch = ?", [batch]).fetchone()[0]
     skipped = [c for c in expected_columns if c not in csv_columns]
     suffix = f" (filled NULL for new column(s): {', '.join(skipped)})" if skipped else ""
     print(f"  raw.{table:<22} +{rows:>5} rows from {path.relative_to(REPO_ROOT)}{suffix}")
@@ -155,16 +176,19 @@ def load_batch(con: duckdb.DuckDBPyConnection, batch: str, batch_dir: Path) -> N
                 "the dbt models on it first."
             )
 
-    loaded_at = datetime.now(timezone.utc)
+    loaded_at = datetime.now(UTC)
     print(f"Loading {batch} from {batch_dir.relative_to(REPO_ROOT)} at {loaded_at.isoformat()}")
     con.execute("BEGIN TRANSACTION")
     try:
-        _load_table(con, "cdc_orders", batch_dir / "cdc_orders.csv",
-                    ORDERS_COLUMNS, batch, loaded_at)
-        _load_table(con, "cdc_payments", batch_dir / "cdc_payments.csv",
-                    PAYMENTS_COLUMNS, batch, loaded_at)
-        _load_table(con, "customer_exports", batch_dir / "customers.csv",
-                    CUSTOMER_COLUMNS, batch, loaded_at)
+        _load_table(
+            con, "cdc_orders", batch_dir / "cdc_orders.csv", ORDERS_COLUMNS, batch, loaded_at
+        )
+        _load_table(
+            con, "cdc_payments", batch_dir / "cdc_payments.csv", PAYMENTS_COLUMNS, batch, loaded_at
+        )
+        _load_table(
+            con, "customer_exports", batch_dir / "customers.csv", CUSTOMER_COLUMNS, batch, loaded_at
+        )
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")
@@ -172,11 +196,10 @@ def load_batch(con: duckdb.DuckDBPyConnection, batch: str, batch_dir: Path) -> N
 
 
 def load_finance(con: duckdb.DuckDBPyConnection, path: Path) -> None:
-    loaded_at = datetime.now(timezone.utc)
+    loaded_at = datetime.now(UTC)
     print(f"Loading Finance reference from {path.relative_to(REPO_ROOT)}")
     csv_columns = _csv_columns(con, path)
-    select_list = _select_list("finance_daily_revenue", csv_columns,
-                               FINANCE_COLUMNS, path)
+    select_list = _select_list("finance_daily_revenue", csv_columns, FINANCE_COLUMNS, path)
     col_names = ", ".join(f'"{c}"' for c in FINANCE_COLUMNS)
     con.execute("BEGIN TRANSACTION")
     try:
@@ -217,8 +240,12 @@ def main() -> int:
         choices=[*BATCH_TARGETS, "finance"],
         help="batch to load, or 'finance' for the reference revenue CSV",
     )
-    parser.add_argument("--db", type=Path, default=DEFAULT_DB,
-                        help=f"DuckDB database path (default: {DEFAULT_DB.name})")
+    parser.add_argument(
+        "--db",
+        type=Path,
+        default=DEFAULT_DB,
+        help=f"DuckDB database path (default: {DEFAULT_DB.name})",
+    )
     args = parser.parse_args()
 
     con = duckdb.connect(str(args.db))

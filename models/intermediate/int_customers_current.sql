@@ -14,15 +14,15 @@ with latest_export as (
 )
 
 select
-    id,
-    first_name,
-    last_name,
-    email,
-    phone,
-    created_at,
-    updated_at,
-    is_test,
-    _batch,
-    _loaded_at
-from {{ ref('stg_customers') }}
-where _batch = (select _batch from latest_export)
+    customers.id,
+    customers.first_name,
+    customers.last_name,
+    customers.email,
+    customers.phone,
+    customers.created_at,
+    customers.updated_at,
+    customers.is_test,
+    customers._batch,
+    customers._loaded_at
+from {{ ref('stg_customers') }} as customers
+where customers._batch = (select latest_export._batch from latest_export)

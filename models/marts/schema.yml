@@ -118,3 +118,32 @@ models:
         data_tests:
           - not_null
       - name: last_loaded_at
+
+  - name: finance_daily_revenue
+    description: >
+      Daily revenue by order date and payment method, following Finance's
+      rules: order_date is the UTC date of orders.created_at; only payments
+      whose current status is success count; returned orders, deleted orders
+      and orders from test customers are excluded; order_count is distinct
+      orders and amount is the sum of payments in dollars. Grain: one row per
+      (order_date, payment_method).
+    columns:
+      - name: order_date
+        description: UTC date of the order's created_at.
+        data_tests:
+          - not_null
+      - name: payment_method
+        description: Payment method of the successful payments.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['credit_card', 'bank_transfer', 'coupon', 'gift_card', 'apple_pay']
+      - name: order_count
+        description: Distinct orders with at least one successful payment in this method.
+        data_tests:
+          - not_null
+      - name: amount
+        description: Sum of successful payments for this order date and method, in dollars.
+        data_tests:
+          - not_null

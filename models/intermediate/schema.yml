@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: int_customers_current
+    description: >
+      Current customer records: one row per customer present in the most
+      recently landed daily export. Missing customers from the latest export
+      are excluded. Feeds the customers_snapshot. Contains PII.
+    columns:
+      - name: id
+        description: customers.id.
+        data_tests:
+          - unique
+          - not_null
+      - name: is_test
+        description: True for test accounts, excluded from Finance revenue.
+        data_tests:
+          - not_null
+      - name: updated_at
+        description: Source updated_at of the customer record (UTC).
+        data_tests:
+          - not_null

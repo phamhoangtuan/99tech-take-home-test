@@ -6,3 +6,18 @@ dependencies = [
     "dbt-duckdb>=1.12.0",
     "duckdb>=2.0.1",
 ]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+    "sqlfluff>=4.6.1",
+    "sqlfluff-templater-dbt>=4.6.1",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = ["target", "dbt_packages", "logs", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
