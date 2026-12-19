@@ -43,6 +43,7 @@ def main() -> int:
         'stg_cdc_payments',
         'stg_customers',
         'int_customers_current',
+        'customer_history',
         'finance_daily_revenue',
     ):
         n = _scalar(con, f'SELECT COUNT(*) FROM main.{model}')

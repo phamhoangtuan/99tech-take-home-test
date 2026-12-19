@@ -10,6 +10,7 @@ Built models:
   stg_cdc_payments           3891 rows
   stg_customers               500 rows
   int_customers_current       500 rows
+  customer_history            500 rows
   finance_daily_revenue       105 rows
   orders                     1774 rows (1765 live, 9 deleted)
   payments                   2073 rows (2073 live, 0 deleted)

@@ -167,3 +167,46 @@ models:
         description: Sum of successful payments for this order date and method, in dollars.
         data_tests:
           - not_null
+
+  - name: customer_history
+    description: >
+      Customer details with change history (SCD2), masked for downstream use.
+      One row per customer version; is_current marks the latest version. Name,
+      email and phone are masked by macros/mask_pii.sql; raw PII stays only in
+      the restricted upstream layers (raw, staging, intermediate, snapshot).
+    columns:
+      - name: customer_version_id
+        description: Surrogate key for a customer version (snapshot dbt_scd_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: customers.id.
+        data_tests:
+          - not_null
+      - name: first_name_masked
+        description: First name reduced to its first character plus '***'.
+      - name: last_name_masked
+        description: Last name reduced to its first character plus '***'.
+      - name: email_masked
+        description: Email reduced to first character + '***@' + domain.
+      - name: phone_masked
+        description: Phone reduced to first 3 and last 3 characters.
+      - name: is_test
+        description: True for test accounts excluded from Finance revenue.
+        data_tests:
+          - not_null
+      - name: created_at
+        description: When the customer record was created (UTC).
+      - name: updated_at
+        description: When this version was last updated in the app database (UTC).
+      - name: valid_from
+        description: Start of validity of this version (UTC).
+        data_tests:
+          - not_null
+      - name: valid_to
+        description: End of validity of this version (UTC); NULL while current.
+      - name: is_current
+        description: True for the customer's latest version.
+        data_tests:
+          - not_null
