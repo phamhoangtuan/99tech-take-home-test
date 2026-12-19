@@ -1,0 +1,120 @@
+version: 2
+
+models:
+  - name: orders
+    description: >
+      Current state of the app database orders table: one row per orders.id.
+      Latest state is the event with the highest lsn for that id (not the last
+      ingested event). Deleted orders are kept with is_deleted = true and their
+      last known attributes. Incremental: merges only ids affected by newly
+      loaded events, choosing the winner across new + existing state by lsn.
+      Timestamps are UTC-naive.
+    columns:
+      - name: id
+        description: orders.id.
+        data_tests:
+          - unique
+          - not_null
+      - name: user_id
+        description: Customer id that placed the order.
+      - name: status
+        description: Current order status; NULL only if never seen before deletion.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['placed', 'shipped', 'completed', 'return_pending', 'returned']
+              config:
+                where: "not is_deleted"
+      - name: created_at
+        description: When the order was created (UTC).
+      - name: updated_at
+        description: When the order was last updated in the app database (UTC).
+      - name: is_deleted
+        description: True when the latest CDC event for this order is a delete.
+        data_tests:
+          - not_null
+      - name: last_event_id
+        description: event_id of the winning (highest lsn) CDC event.
+        data_tests:
+          - not_null
+      - name: last_op
+        description: CDC operation of the winning event.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['r', 'c', 'u', 'd']
+      - name: last_lsn
+        description: lsn of the winning event.
+        data_tests:
+          - not_null
+      - name: last_source_ts
+        description: source_ts of the winning event (when the change happened in the app DB, UTC).
+        data_tests:
+          - not_null
+      - name: last_loaded_at
+        description: Highest load timestamp seen for this id (incremental watermark).
+
+  - name: payments
+    description: >
+      Current state of the app database payments table: one row per payments.id.
+      Latest state is the event with the highest lsn for that id. amount_cents is
+      in cents; gateway is NULL for rows last changed before the column existed.
+      Incremental: same merge-by-lsn pattern as orders.
+    columns:
+      - name: id
+        description: payments.id.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: orders.id this payment belongs to.
+        data_tests:
+          - not_null
+      - name: payment_method
+        description: Payment method.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['credit_card', 'bank_transfer', 'coupon', 'gift_card', 'apple_pay']
+      - name: amount_cents
+        description: Payment amount in cents.
+        data_tests:
+          - not_null
+      - name: status
+        description: Current payment status.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['pending', 'success', 'failed']
+      - name: gateway
+        description: Payment gateway (added by source in batch 2).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['stripe', 'adyen']
+      - name: created_at
+        description: When the payment was created (UTC).
+      - name: updated_at
+        description: When the payment was last updated in the app database (UTC).
+      - name: is_deleted
+        description: True when the latest CDC event for this payment is a delete.
+        data_tests:
+          - not_null
+      - name: last_event_id
+        data_tests:
+          - not_null
+      - name: last_op
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['r', 'c', 'u', 'd']
+      - name: last_lsn
+        data_tests:
+          - not_null
+      - name: last_source_ts
+        data_tests:
+          - not_null
+      - name: last_loaded_at
