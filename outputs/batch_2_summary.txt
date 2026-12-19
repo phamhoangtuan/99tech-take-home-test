@@ -1,0 +1,29 @@
+Warehouse summary: jaffle_shop.duckdb
+
+Raw load:
+  raw.cdc_orders         batch_1    3861 rows
+  raw.cdc_orders         batch_2    5729 rows
+  raw.cdc_payments       batch_1    3948 rows
+  raw.cdc_payments       batch_2    3102 rows
+  raw.customer_exports   batch_1     500 rows
+  raw.customer_exports   batch_2     500 rows
+
+Built models:
+  stg_cdc_orders             9348 rows
+  stg_cdc_payments           6927 rows
+  stg_customers              1000 rows
+  int_customers_current       500 rows
+  customer_history            515 rows
+  finance_daily_revenue       120 rows
+  orders                     3055 rows (3042 live, 13 deleted)
+  payments                   3633 rows (3633 live, 0 deleted)
+  customers_snapshot          515 rows (500 current, 15 closed; 500 customers)
+  finance_daily_revenue dates: 2018-01-02 .. 2018-04-16
+
+Finance reconciliation (orders created 2018-04-10..16):
+  finance rows: 31, mart rows in window: 31, differing rows: 4
+  order_date payment_method fin_n mart_n    fin_amt   mart_amt
+  2018-04-13 bank_transfer     52     42    1592.00    1461.00
+  2018-04-13 coupon            57     48     944.00     805.00
+  2018-04-13 credit_card      279    240    9086.00    7862.00
+  2018-04-13 gift_card         40     30    1324.00    1059.00
