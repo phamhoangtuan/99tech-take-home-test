@@ -1,0 +1,47 @@
+Finance reconciliation analysis
+  db: jaffle_shop.duckdb
+
+1. Window totals (orders created 2018-04-10..2018-04-16)
+  rows: finance=31 mart=31 | orders: finance=3108 mart=3040 (delta -68) | amount: finance=95315.00 mart=93556.00 (delta -1759.00)
+
+2. Differences by order_date x payment_method
+  order_date payment_method fin_n mart_n  d_n   fin_amt  mart_amt     d_amt
+  2018-04-13 bank_transfer     52     42  -10   1592.00   1461.00   -131.00
+  2018-04-13 coupon            57     48   -9    944.00    805.00   -139.00
+  2018-04-13 credit_card      279    240  -39   9086.00   7862.00  -1224.00
+  2018-04-13 gift_card         40     30  -10   1324.00   1059.00   -265.00
+  differing rows: 4; dates affected: ['2018-04-13']
+
+3. Payments CDC coverage evidence
+  hours with zero payment CDC events: [(datetime.date(2018, 4, 13), 10), (datetime.date(2018, 4, 13), 11), (datetime.date(2018, 4, 13), 12), (datetime.date(2018, 4, 13), 13)]
+  payments CDC events on 2018-04-13 by UTC hour:
+    00:00  inserts=16  updates=14
+    01:00  inserts=22  updates=19
+    02:00  inserts=19  updates=19
+    03:00  inserts=28  updates=27
+    04:00  inserts=18  updates=16
+    05:00  inserts=19  updates=16
+    06:00  inserts=20  updates=21
+    07:00  inserts=23  updates=22
+    08:00  inserts=31  updates=30
+    09:00  inserts=19  updates=17
+    14:00  inserts=21  updates=20
+    15:00  inserts=19  updates=18
+    16:00  inserts=27  updates=24
+    17:00  inserts=21  updates=17
+    18:00  inserts=16  updates=17
+    19:00  inserts=24  updates=23
+    20:00  inserts=16  updates=16
+    21:00  inserts=25  updates=22
+    22:00  inserts=13  updates=11
+    23:00  inserts=21  updates=20
+  last before gap: ('P0003345', 'u', datetime.datetime(2018, 4, 13, 9, 59, 15))
+  first after gap: ('P0003297', 'c', datetime.datetime(2018, 4, 13, 14, 0, 15))
+
+4. Orders created inside the gap window (2018-04-13 10:00-13:59 UTC)
+  orders created: 68 (deleted=1, returned=7, test=0, eligible=60)
+  eligible gap orders with any captured payment: 1 of 60
+  (the one captured payment was created at 14:00:15, after the gap ended)
+
+Conclusion
+  The mart matches Finance on every row outside 2018-04-13. On 2018-04-13 the mart is lower on all four payment methods (4 rows, -68 fewer order-method counts, -1759.00 less amount). Payments CDC has no events at all for 2018-04-13 10:00-13:59 UTC (both inserts and updates are zero), while order events continue normally. The missing payment events are the most likely cause.
