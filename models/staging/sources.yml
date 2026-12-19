@@ -1,0 +1,124 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      As-landed source files loaded into DuckDB by scripts/load_batch.py.
+      Every source column is stored as VARCHAR; typing, deduplication and UTC
+      normalisation happen in the staging models.
+    schema: raw
+    tables:
+      - name: cdc_orders
+        description: >
+          Append-only Debezium CDC events for the app database `orders` table,
+          tagged with the load batch (`_batch`) and load timestamp (`_loaded_at`).
+          Delete events (`op = 'd'`) only carry `id`; all other columns are NULL.
+          The same event_id can appear more than once, including across batches.
+        columns:
+          - name: _batch
+            description: Load batch this row arrived in (e.g. batch_1).
+          - name: _loaded_at
+            description: Warehouse load timestamp for this row's batch.
+          - name: event_id
+            description: CDC event identifier.
+          - name: kafka_offset
+            description: Kafka offset of the event (text in raw).
+          - name: op
+            description: "CDC operation: r = snapshot read, c = insert, u = update, d = delete."
+          - name: lsn
+            description: Postgres log sequence number; higher means later change.
+          - name: source_ts
+            description: When the change happened in the app database (ISO-8601 UTC).
+          - name: ingested_at
+            description: When the event landed in the warehouse (ISO-8601 UTC).
+          - name: id
+            description: orders.id.
+          - name: user_id
+            description: orders.user_id (references customers.id).
+          - name: status
+            description: "Order status: placed, shipped, completed, return_pending, returned."
+          - name: created_at
+            description: When the order was created (ISO-8601 UTC).
+          - name: updated_at
+            description: When the order row was last updated in the app database (ISO-8601 UTC).
+
+      - name: cdc_payments
+        description: >
+          Append-only Debezium CDC events for the app database `payments` table.
+          Same layout as `cdc_orders`. `gateway` is NULL for batch 1 rows because
+          the source team added the column in batch 2.
+        columns:
+          - name: _batch
+            description: Load batch this row arrived in.
+          - name: _loaded_at
+            description: Warehouse load timestamp for this row's batch.
+          - name: event_id
+            description: CDC event identifier.
+          - name: kafka_offset
+            description: Kafka offset of the event (text in raw).
+          - name: op
+            description: "CDC operation: r, c, u, d."
+          - name: lsn
+            description: Postgres log sequence number; higher means later change.
+          - name: source_ts
+            description: When the change happened in the app database (ISO-8601 UTC).
+          - name: ingested_at
+            description: When the event landed in the warehouse (ISO-8601 UTC).
+          - name: id
+            description: payments.id.
+          - name: order_id
+            description: payments.order_id (references orders.id).
+          - name: payment_method
+            description: "Payment method: credit_card, bank_transfer, coupon, gift_card, apple_pay."
+          - name: amount
+            description: Payment amount in cents (text in raw).
+          - name: status
+            description: "Payment status: pending, success, failed."
+          - name: created_at
+            description: When the payment was created (ISO-8601 UTC).
+          - name: updated_at
+            description: When the payment row was last updated in the app database (ISO-8601 UTC).
+          - name: gateway
+            description: Payment gateway (stripe, adyen). Added by the source team in batch 2.
+
+      - name: customer_exports
+        description: >
+          Full daily exports of the app database `customers` table. Each export
+          replaces the previous one in the source; here every export is kept,
+          tagged with `_batch` and `_loaded_at`, so history is not lost.
+        columns:
+          - name: _batch
+            description: Export batch (batch_1 or batch_2).
+          - name: _loaded_at
+            description: Warehouse load timestamp for this export.
+          - name: id
+            description: customers.id.
+          - name: first_name
+            description: Customer first name (PII).
+          - name: last_name
+            description: Customer last name (PII).
+          - name: email
+            description: Customer email (PII).
+          - name: phone
+            description: Customer phone (PII).
+          - name: created_at
+            description: When the customer record was created (ISO-8601 UTC).
+          - name: updated_at
+            description: When the customer record was last updated (ISO-8601 UTC).
+          - name: is_test
+            description: True for test accounts, which Finance excludes.
+
+      - name: finance_daily_revenue
+        description: >
+          Reference output pulled by Finance directly from the app database for
+          orders created 10-16 Apr 2018. Used only for reconciliation tests,
+          never joined into the revenue mart.
+        columns:
+          - name: order_date
+            description: UTC date of the order's created_at.
+          - name: payment_method
+            description: Payment method.
+          - name: order_count
+            description: Distinct orders with at least one successful payment in that method.
+          - name: amount
+            description: Sum of successful payments in dollars.

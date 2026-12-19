@@ -1,0 +1,121 @@
+version: 2
+
+models:
+  - name: stg_cdc_orders
+    description: >
+      Cleaned, typed and deduplicated order CDC events: one row per event_id,
+      still event-level (many rows per order). Timestamps are UTC-naive.
+      Delete events keep their op = 'd' row with NULL business columns.
+    columns:
+      - name: event_id
+        description: Unique CDC event identifier.
+        data_tests:
+          - unique
+          - not_null
+      - name: kafka_offset
+        data_tests:
+          - not_null
+      - name: op
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['r', 'c', 'u', 'd']
+      - name: lsn
+        description: Postgres LSN; higher means a later change for the same order id.
+        data_tests:
+          - not_null
+      - name: id
+        data_tests:
+          - not_null
+      - name: status
+        description: Order status; NULL on delete events.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['placed', 'shipped', 'completed', 'return_pending', 'returned']
+              config:
+                where: "op <> 'd'"
+
+  - name: stg_cdc_payments
+    description: >
+      Cleaned, typed and deduplicated payment CDC events: one row per event_id,
+      still event-level. Timestamps are UTC-naive; amount is exposed in cents
+      as amount_cents. gateway is NULL for batch 1 events (column added in batch 2).
+    columns:
+      - name: event_id
+        data_tests:
+          - unique
+          - not_null
+      - name: kafka_offset
+        data_tests:
+          - not_null
+      - name: op
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['r', 'c', 'u', 'd']
+      - name: lsn
+        data_tests:
+          - not_null
+      - name: id
+        data_tests:
+          - not_null
+      - name: order_id
+        data_tests:
+          - not_null
+      - name: payment_method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['credit_card', 'bank_transfer', 'coupon', 'gift_card', 'apple_pay']
+      - name: amount_cents
+        data_tests:
+          - not_null
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['pending', 'success', 'failed']
+
+  - name: stg_customers
+    description: >
+      Cleaned customer daily exports, one row per customer per export batch.
+      Contains PII (name, email, phone) by design; only masked/hashed versions
+      should reach downstream marts.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+      - name: email
+        description: PII - customer email.
+      - name: phone
+        description: PII - customer phone.
+      - name: is_test
+        description: True for test accounts excluded from Finance revenue.
+        data_tests:
+          - not_null
+      - name: _batch
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['batch_1', 'batch_2']
+
+  - name: stg_finance_daily_revenue
+    description: Finance's reference daily revenue, typed for reconciliation tests.
+    columns:
+      - name: order_date
+        data_tests:
+          - not_null
+      - name: payment_method
+        data_tests:
+          - not_null
+      - name: order_count
+        data_tests:
+          - not_null
+      - name: amount
+        data_tests:
+          - not_null
