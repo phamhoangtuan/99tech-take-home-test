@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Print a summary of the DuckDB warehouse for build evidence.
-
-Usage:
-    uv run python scripts/warehouse_summary.py
-    uv run python scripts/warehouse_summary.py --db path/to/jaffle_shop.duckdb
-"""
+"""Print warehouse row counts and the Finance reconciliation summary."""
 
 from __future__ import annotations
 
@@ -13,118 +8,92 @@ from pathlib import Path
 
 import duckdb
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DB = REPO_ROOT / 'jaffle_shop.duckdb'
-
-
-def _scalar(con: duckdb.DuckDBPyConnection, sql: str) -> object:
-    return con.execute(sql).fetchone()[0]
+DB = Path(__file__).resolve().parents[1] / 'jaffle_shop.duckdb'
+WINDOW = "order_date BETWEEN DATE '2018-04-10' AND DATE '2018-04-16'"
+MODELS = (
+    'stg_cdc_orders',
+    'stg_cdc_payments',
+    'stg_customers',
+    'int_customers_current',
+    'customer_history',
+    'finance_daily_revenue',
+)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--db', type=Path, default=DEFAULT_DB)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--db', type=Path, default=DB)
     args = parser.parse_args()
-
     con = duckdb.connect(str(args.db), read_only=True)
-    print(f'Warehouse summary: {args.db.name}')
+    q = lambda sql: con.execute(sql).fetchall()  # noqa: E731
+    one = lambda sql: q(sql)[0][0]  # noqa: E731
 
-    print('\nRaw load:')
+    print(f'Warehouse summary: {args.db.name}\n\nRaw load:')
     for table in ('cdc_orders', 'cdc_payments', 'customer_exports'):
-        rows = con.execute(
-            f'SELECT _batch, COUNT(*) FROM raw.{table} GROUP BY 1 ORDER BY 1'
-        ).fetchall()
-        for batch, n in rows:
+        sql = f'SELECT _batch, COUNT(*) FROM raw.{table} GROUP BY 1 ORDER BY 1'
+        for batch, n in q(sql):
             print(f'  raw.{table:<18} {batch:<8} {n:>6} rows')
 
     print('\nBuilt models:')
-    for model in (
-        'stg_cdc_orders',
-        'stg_cdc_payments',
-        'stg_customers',
-        'int_customers_current',
-        'customer_history',
-        'finance_daily_revenue',
-    ):
-        n = _scalar(con, f'SELECT COUNT(*) FROM main.{model}')
+    for model in MODELS:
+        n = one(f'SELECT COUNT(*) FROM main.{model}')
         print(f'  {model:<24} {n:>6} rows')
-
     for model in ('orders', 'payments'):
-        total, deleted = con.execute(
+        total, deleted = q(
             f'SELECT COUNT(*), COUNT(*) FILTER (WHERE is_deleted) '
             f'FROM main.{model}'
-        ).fetchone()
+        )[0]
         print(
             f'  {model:<24} {total:>6} rows '
             f'({total - deleted} live, {deleted} deleted)'
         )
-
-    total, current, closed, customers = con.execute(
+    total, cur, closed, cust = q(
         'SELECT COUNT(*), COUNT(*) FILTER (WHERE dbt_valid_to IS NULL), '
         'COUNT(*) FILTER (WHERE dbt_valid_to IS NOT NULL), '
-        'COUNT(DISTINCT id) '
-        'FROM snapshots.customers_snapshot'
-    ).fetchone()
+        'COUNT(DISTINCT id) FROM snapshots.customers_snapshot'
+    )[0]
     print(
         f'  {"customers_snapshot":<24} {total:>6} rows '
-        f'({current} current, {closed} closed; {customers} customers)'
+        f'({cur} current, {closed} closed; {cust} customers)'
     )
-
-    min_d, max_d = con.execute(
+    lo, hi = q(
         'SELECT MIN(order_date), MAX(order_date) '
         'FROM main.finance_daily_revenue'
-    ).fetchone()
-    print(f'  finance_daily_revenue dates: {min_d} .. {max_d}')
+    )[0]
+    print(f'  finance_daily_revenue dates: {lo} .. {hi}')
 
     print('\nFinance reconciliation (orders created 2018-04-10..16):')
-    diffs = con.execute(
-        """
-        WITH mart AS (
-            SELECT * FROM main.finance_daily_revenue
-            WHERE order_date BETWEEN DATE '2018-04-10' AND DATE '2018-04-16'
-        ),
-        finance AS (
-            SELECT * FROM main.stg_finance_daily_revenue
-        )
+    diffs = q(
+        f"""
         SELECT
-            COALESCE(f.order_date, m.order_date) AS order_date,
-            COALESCE(f.payment_method, m.payment_method) AS payment_method,
-            f.order_count AS finance_orders,
-            m.order_count AS mart_orders,
-            f.amount AS finance_amount,
-            m.amount AS mart_amount
-        FROM finance AS f
-        FULL OUTER JOIN mart AS m
-            ON f.order_date = m.order_date
-            AND f.payment_method = m.payment_method
+            COALESCE(f.order_date, m.order_date),
+            COALESCE(f.payment_method, m.payment_method),
+            f.order_count, m.order_count, f.amount, m.amount
+        FROM main.stg_finance_daily_revenue AS f
+        FULL OUTER JOIN (
+            SELECT * FROM main.finance_daily_revenue WHERE {WINDOW}
+        ) AS m USING (order_date, payment_method)
         WHERE f.order_count IS DISTINCT FROM m.order_count
             OR f.amount IS DISTINCT FROM m.amount
         ORDER BY 1, 2
         """
-    ).fetchall()
-    finance_rows = _scalar(
-        con, 'SELECT COUNT(*) FROM main.stg_finance_daily_revenue'
     )
-    mart_rows = _scalar(
-        con,
-        'SELECT COUNT(*) FROM main.finance_daily_revenue '
-        "WHERE order_date BETWEEN DATE '2018-04-10' AND DATE '2018-04-16'",
+    fin_rows = one('SELECT COUNT(*) FROM main.stg_finance_daily_revenue')
+    mart_rows = one(
+        f'SELECT COUNT(*) FROM main.finance_daily_revenue WHERE {WINDOW}'
     )
     print(
-        f'  finance rows: {finance_rows}, '
-        f'mart rows in window: {mart_rows}, '
+        f'  finance rows: {fin_rows}, mart rows in window: {mart_rows}, '
         f'differing rows: {len(diffs)}'
     )
     if diffs:
-        header = (
+        print(
             f'  {"order_date":<10} {"payment_method":<14} '
             f'{"fin_n":>5} {"mart_n":>6} {"fin_amt":>10} {"mart_amt":>10}'
         )
-        print(header)
-        for row in diffs:
-            order_date, method, f_n, m_n, f_amt, m_amt = row
+        for day, method, f_n, m_n, f_amt, m_amt in diffs:
             print(
-                f'  {str(order_date):<10} {method:<14} '
+                f'  {str(day):<10} {method:<14} '
                 f'{str(f_n):>5} {str(m_n or "-"):>6} '
                 f'{str(f_amt):>10} {str(m_amt or "-"):>10}'
             )
