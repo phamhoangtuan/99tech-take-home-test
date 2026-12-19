@@ -17,6 +17,6 @@
 -- dbt_valid_to to that updated_at. Customers missing from an export are
 -- invalidated (their current version is closed by setting dbt_valid_to).
 
-select * from {{ ref('int_customers_current') }}  -- noqa: LT02, AM04
+SELECT * FROM {{ ref('int_customers_current') }}  -- noqa: LT02, AM04
 
 {% endsnapshot %}

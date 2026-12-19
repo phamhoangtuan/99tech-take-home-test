@@ -9,20 +9,20 @@
 -- counted once per method it used. Orders with an unknown customer are kept
 -- (they are not test customers).
 
-select
-    cast(orders.created_at as date) as order_date,
+SELECT
+    CAST(orders.created_at AS DATE) AS order_date,
     payments.payment_method,
-    cast(count(distinct orders.id) as integer) as order_count,
-    cast(round(sum(payments.amount_cents) / 100.0, 2) as decimal(18, 2)) as amount
-from {{ ref('orders') }} as orders
-inner join {{ ref('payments') }} as payments
-    on orders.id = payments.order_id
-left join {{ ref('int_customers_current') }} as customers
-    on orders.user_id = customers.id
-where
-    not orders.is_deleted
-    and not payments.is_deleted
-    and payments.status = 'success'
-    and orders.status <> 'returned'
-    and coalesce(customers.is_test, false) = false
-group by 1, 2
+    CAST(COUNT(DISTINCT orders.id) AS INTEGER) AS order_count,
+    CAST(ROUND(SUM(payments.amount_cents) / 100.0, 2) AS DECIMAL(18, 2)) AS amount
+FROM {{ ref('orders') }} AS orders
+INNER JOIN {{ ref('payments') }} AS payments
+    ON orders.id = payments.order_id
+LEFT JOIN {{ ref('int_customers_current') }} AS customers
+    ON orders.user_id = customers.id
+WHERE
+    NOT orders.is_deleted
+    AND NOT payments.is_deleted
+    AND payments.status = 'success'
+    AND orders.status <> 'returned'
+    AND COALESCE(customers.is_test, FALSE) = FALSE
+GROUP BY 1, 2

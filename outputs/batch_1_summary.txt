@@ -1,0 +1,52 @@
+Warehouse summary: jaffle_shop.duckdb
+
+Raw load:
+  raw.cdc_orders         batch_1    3861 rows
+  raw.cdc_payments       batch_1    3948 rows
+  raw.customer_exports   batch_1     500 rows
+
+Built models:
+  stg_cdc_orders             3791 rows
+  stg_cdc_payments           3891 rows
+  stg_customers               500 rows
+  int_customers_current       500 rows
+  finance_daily_revenue       105 rows
+  orders                     1774 rows (1765 live, 9 deleted)
+  payments                   2073 rows (2073 live, 0 deleted)
+  customers_snapshot          500 rows (500 current, 0 closed; 500 customers)
+  finance_daily_revenue dates: 2018-01-02 .. 2018-04-13
+
+Finance reconciliation (orders created 2018-04-10..16):
+  finance rows: 31, mart rows in window: 16, differing rows: 31
+  order_date payment_method fin_n mart_n    fin_amt   mart_amt
+  2018-04-10 bank_transfer     73     76    2293.00    2365.00
+  2018-04-10 coupon            52     57     850.00     955.00
+  2018-04-10 credit_card      287    299    9567.00    9903.00
+  2018-04-10 gift_card         41     45    1218.00    1373.00
+  2018-04-11 bank_transfer     60     62    1820.00    1886.00
+  2018-04-11 coupon            54     55     913.00     941.00
+  2018-04-11 credit_card      296    312    9826.00   10373.00
+  2018-04-11 gift_card         45     47    1273.00    1325.00
+  2018-04-12 bank_transfer     54     61    1591.00    1810.00
+  2018-04-12 coupon            53     55     708.00     736.00
+  2018-04-12 credit_card      280    295    9020.00    9604.00
+  2018-04-12 gift_card         47     46    1638.00    1614.00
+  2018-04-13 bank_transfer     52     44    1592.00    1534.00
+  2018-04-13 coupon            57     48     944.00     808.00
+  2018-04-13 credit_card      279    250    9086.00    8249.00
+  2018-04-13 gift_card         40     30    1324.00    1059.00
+  2018-04-14 apple_pay         68      -    2317.00          -
+  2018-04-14 bank_transfer     67      -    1950.00          -
+  2018-04-14 coupon            64      -     971.00          -
+  2018-04-14 credit_card      214      -    7259.00          -
+  2018-04-14 gift_card         49      -    1696.00          -
+  2018-04-15 apple_pay         89      -    2838.00          -
+  2018-04-15 bank_transfer     49      -    1741.00          -
+  2018-04-15 coupon            47      -     689.00          -
+  2018-04-15 credit_card      203      -    6919.00          -
+  2018-04-15 gift_card         35      -    1155.00          -
+  2018-04-16 apple_pay         63      -    1982.00          -
+  2018-04-16 bank_transfer     75      -    2737.00          -
+  2018-04-16 coupon            56      -     857.00          -
+  2018-04-16 credit_card      219      -    7326.00          -
+  2018-04-16 gift_card         40      -    1215.00          -

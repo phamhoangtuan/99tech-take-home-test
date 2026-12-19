@@ -5,5 +5,8 @@
     date extraction (e.g. created_at::date) is always in UTC.
 #}
 {% macro utc_timestamp(column) -%}
-    cast(cast(nullif(trim({{ column }}), '') as timestamptz) at time zone 'UTC' as timestamp)
+    CAST(
+        CAST(NULLIF(TRIM({{ column }}), '') AS TIMESTAMPTZ)
+        AT TIME ZONE 'UTC' AS TIMESTAMP
+    )
 {%- endmacro %}

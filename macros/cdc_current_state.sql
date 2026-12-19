@@ -21,9 +21,9 @@
 #}
 {% macro cdc_current_state(source_relation, business_columns) %}
 
-with new_events as (
+WITH new_events AS (
 
-    select
+    SELECT
         event_id,
         op,
         lsn,
@@ -33,67 +33,67 @@ with new_events as (
         {{ column }},
 {% endfor %}
         _loaded_at
-    from {{ source_relation }}
+    FROM {{ source_relation }}
     {% if is_incremental() %}
-    where _loaded_at > (
-        select coalesce(max(last_loaded_at), cast('1970-01-01 00:00:00+00' as timestamptz))
-        from {{ this }}
+    WHERE _loaded_at > (
+        SELECT COALESCE(MAX(last_loaded_at), CAST('1970-01-01 00:00:00+00' AS TIMESTAMPTZ))
+        FROM {{ this }}
     )
     {% endif %}
 
 ),
 
-candidates as (
+candidates AS (
 
-    select * from new_events
+    SELECT * FROM new_events
 
     {% if is_incremental() %}
-    union all
+    UNION ALL
 
-    select
-        last_event_id as event_id,
-        last_op as op,
-        last_lsn as lsn,
-        last_source_ts as source_ts,
+    SELECT
+        last_event_id AS event_id,
+        last_op AS op,
+        last_lsn AS lsn,
+        last_source_ts AS source_ts,
         id,
 {% for column in business_columns %}
         {{ column }},
 {% endfor %}
-        last_loaded_at as _loaded_at
-    from {{ this }}
-    where id in (select id from new_events)
+        last_loaded_at AS _loaded_at
+    FROM {{ this }}
+    WHERE id IN (SELECT id FROM new_events)
     {% endif %}
 
 ),
 
-latest_state as (
+latest_state AS (
 
-    select
+    SELECT
         id,
 {% for column in business_columns %}
-        arg_max({{ column }}, lsn) filter (where op <> 'd') as {{ column }},
+        ARG_MAX({{ column }}, lsn) FILTER (WHERE op <> 'd') AS {{ column }},
 {% endfor %}
-        arg_max(event_id, lsn) as last_event_id,
-        arg_max(op, lsn) as last_op,
-        max(lsn) as last_lsn,
-        arg_max(source_ts, lsn) as last_source_ts,
-        max(_loaded_at) as last_loaded_at
-    from candidates
-    group by id
+        ARG_MAX(event_id, lsn) AS last_event_id,
+        ARG_MAX(op, lsn) AS last_op,
+        MAX(lsn) AS last_lsn,
+        ARG_MAX(source_ts, lsn) AS last_source_ts,
+        MAX(_loaded_at) AS last_loaded_at
+    FROM candidates
+    GROUP BY id
 
 )
 
-select
+SELECT
     id,
 {% for column in business_columns %}
     {{ column }},
 {% endfor %}
-    last_op = 'd' as is_deleted,
+    last_op = 'd' AS is_deleted,
     last_event_id,
     last_op,
     last_lsn,
     last_source_ts,
     last_loaded_at
-from latest_state
+FROM latest_state
 
 {% endmacro %}

@@ -3,17 +3,17 @@
 -- missing from the latest export are excluded here (and invalidated by the
 -- customers_snapshot). Feeds the snapshot, which adds validity history.
 
-with latest_export as (
+WITH latest_export AS (
 
-    select _batch
-    from {{ ref('stg_customers') }}
-    group by _batch
-    order by max(_loaded_at) desc
-    limit 1
+    SELECT _batch
+    FROM {{ ref('stg_customers') }}
+    GROUP BY _batch
+    ORDER BY MAX(_loaded_at) DESC
+    LIMIT 1
 
 )
 
-select
+SELECT
     customers.id,
     customers.first_name,
     customers.last_name,
@@ -24,5 +24,5 @@ select
     customers.is_test,
     customers._batch,
     customers._loaded_at
-from {{ ref('stg_customers') }} as customers
-where customers._batch = (select latest_export._batch from latest_export)
+FROM {{ ref('stg_customers') }} AS customers
+WHERE customers._batch = (SELECT latest_export._batch FROM latest_export)
