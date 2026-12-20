@@ -21,12 +21,14 @@ history with masked PII, and a daily revenue mart reconciled against Finance.
 uv sync                  # or: make setup
 make load-finance
 make load-batch-1
-make build               # PASS=90 (models, snapshot, 80 tests)
+make build               # PASS=101 (models, seed, snapshot, 89 tests, unit test)
 make summary
 make load-batch-2        # only after building on batch 1
-make build               # incremental build -> PASS=90
+make build               # incremental build -> PASS=101
 make summary
 make finance-report
+make cdc-health          # known CDC gaps vs expiring exceptions
+make unit-test           # pytest + dbt unit test
 make verify-incremental  # incremental DB vs full refresh -> PASS
 ```
 
@@ -39,11 +41,15 @@ sqlfluff.
   (3,633 rows) equal a full refresh on all data: 0 differences both ways
   (`outputs/incremental_vs_full_refresh.txt`).
 - Customer history: 515 SCD2 versions after batch 2 (500 current + 15 closed),
-  exposed masked in `customer_history` (`outputs/batch_2_summary.txt`).
+  exposed masked + keyed-hashed (`email_hash`, `phone_hash`) in
+  `customer_history` (`outputs/batch_2_summary.txt`). Salt via
+  `PII_HASH_SALT`; access roles in `docs/PII_ROLES.md`.
 - Finance reconciliation (orders created 10–16 Apr 2018): 27 of 31 rows match
   exactly. The 4 differences are all on 2018-04-13 and the mart is lower
   (68 fewer order-method counts, $1,759.00 less) because payments CDC has zero
-  events for 2018-04-13 10:00–13:59 UTC (`outputs/finance_diff_analysis.txt`).
+  events for 2018-04-13 10:00–13:59 UTC. Tolerance comes from the expiring
+  `seeds/known_cdc_gaps.csv` exception, not hard-coded test logic
+  (`outputs/finance_diff_analysis.txt`).
 
 ## Deliverables
 

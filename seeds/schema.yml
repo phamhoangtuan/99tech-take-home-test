@@ -1,0 +1,37 @@
+version: 2
+
+seeds:
+  - name: known_cdc_gaps
+    description: >
+      Time-boxed exceptions for known CDC gaps that may explain Finance
+      reconciliation differences. An exception suppresses only under-counts
+      on its affected_finance_date while expires_on >= the reconciliation
+      date and the gap window still has no events; backfilling the gap or
+      passing expires_on makes reconciliation strict again.
+    config:
+      column_types:
+        stream: VARCHAR
+        gap_start_utc: VARCHAR
+        gap_end_utc: VARCHAR
+        affected_finance_date: VARCHAR
+        expires_on: VARCHAR
+        reason: VARCHAR
+    columns:
+      - name: stream
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['cdc_payments', 'cdc_orders']
+      - name: gap_start_utc
+        data_tests:
+          - not_null
+      - name: gap_end_utc
+        data_tests:
+          - not_null
+      - name: affected_finance_date
+        data_tests:
+          - not_null
+      - name: expires_on
+        data_tests:
+          - not_null

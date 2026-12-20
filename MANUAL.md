@@ -32,7 +32,7 @@ all Make targets set this for you.
 make reset          # delete jaffle_shop.duckdb
 make load-finance   # raw.finance_daily_revenue: 31 rows
 make load-batch-1   # raw: 3,861 order events, 3,948 payment events, 500 customers
-make build          # dbt build -> PASS=90, WARN=0, ERROR=0
+make build          # dbt build -> PASS=101, WARN=0, ERROR=0
 make summary
 ```
 
@@ -65,7 +65,7 @@ make finance-report
 ```
 
 Expected batch 2 build: `orders` merge `OK 2378`, `payments` merge
-`OK 1573`, snapshot `OK 15`, `PASS=90, WARN=0, ERROR=0`.
+`OK 1573`, snapshot `OK 15`, `PASS=101, WARN=0, ERROR=0`.
 
 Expected after batch 2: `orders` 3,055 (3,042 live, 13 deleted), `payments`
 3,633, `customers_snapshot` 515 (500 current, 15 closed), `customer_history`
@@ -84,14 +84,55 @@ uv run python scripts/finance_diff_analysis.py \
   | tee outputs/finance_diff_analysis.txt
 ```
 
-## 4. Tests
+## 4. Tests and unit tests
 
 ```bash
-make test           # dbt test only: 80 tests
-make build          # models + snapshot + 80 tests = 90 nodes
+make test           # dbt test only: 89 data tests
+make unit-test      # pytest (8) + dbt unit test (1, revenue mart edge cases)
+make build          # models + seed + snapshot + 89 tests + unit test = 101 nodes
 DBT_PROFILES_DIR=. uv run dbt test --no-use-colors \
   --select assert_finance_daily_revenue
 ```
+
+DBT data tests include 85 generic tests (including seed and hash not-null)
+and 4 singular suites (CDC/current state, customer history, Finance revenue,
+PII masking/hash edge cases). `make unit-test` runs loader/CDC-gap pytest
+tests and the `finance_daily_revenue` unit test (split methods, multiple
+payments, failed/pending, deleted/returned, test/unknown customer, negative
+and zero adjustments).
+
+### CDC gap monitoring, backfill and expiring exceptions
+
+Known gaps live in `seeds/known_cdc_gaps.csv` (`stream`, `gap_start_utc`,
+`gap_end_utc`, `affected_finance_date`, `expires_on`, `reason`).
+`make cdc-health` detects zero-event hours on active days and matches them:
+
+```bash
+make cdc-health     # 4 known gap hours on 2018-04-13 10:00-13:00, KNOWN_ACTIVE
+uv run python scripts/cdc_gap_monitor.py --as-of 2028-01-01   # KNOWN_EXPIRED, exit 1
+```
+
+The Finance reconciliation test tolerates under-counts only while an
+exception is unexpired, covers the difference date, and the gap window still
+has zero payment events. Expiry is testable with
+`--vars '{"reconciliation_as_of": "2028-01-01"}'` (test fails with 4 rows).
+Backfilling any event in the gap window lifts the tolerance immediately;
+complete the backfill so Finance matches:
+
+```bash
+make backfill TABLE=cdc_payments FILE=path/to/missing_events.csv BATCH=backfill_20180413
+make build          # incremental build picks up the backfill events by lsn/loaded_at
+make cdc-health     # gap hours disappear once every hour is covered
+```
+
+### PII hashing and roles
+
+- `PII_HASH_SALT` (env var) keys `email_hash` and `phone_hash` in
+  `customer_history`; default is `local-dev-only-salt` for local/unit tests.
+  Set a real secret in production: `export PII_HASH_SALT='...'`.
+- Restricted models carry `pii` tags / `meta.pii=true` (`stg_customers`,
+  `int_customers_current`, `customers_snapshot`); `customer_history` is tagged
+  `pii_masked`. Role matrix and grant examples: [`docs/PII_ROLES.md`](docs/PII_ROLES.md).
 
 ## 5. Verify incremental equals full refresh
 
@@ -181,25 +222,37 @@ expected because the full reference period has not landed.
 
 ```bash
 make lint               # ruff + SQLFluff clean
-make build              # models + snapshot + 80 tests -> PASS=90
-make test               # 80 data tests only -> PASS=80
+make build              # models + seed + snapshot + 89 tests + 1 unit -> PASS=101
+make test               # default dbt test (data + unit) -> PASS=90
+make unit-test          # pytest 8 + dbt unit test 1 -> PASS
 make summary            # row counts + Finance reconciliation summary
+make cdc-health         # known/unknown/expired CDC gaps (exit 1 on alert)
 make verify-incremental # incremental DB vs full refresh in a temp copy -> PASS
-make validate           # lint + build + verify-incremental
+make validate           # lint + build + unit-test + verify-incremental
 ```
 
-`make build` runs the 77 generic schema tests and 3 singular assertion suites
-(CDC/current state, customer history, Finance revenue); failures return rows
-with `check_name`/`record_key`. To verify incremental correctness end to end,
-run `make validate` after loading both batches.
+`make build` runs 85 generic schema/seed/hash tests and 4 singular assertion
+suites (CDC/current state, customer history, Finance revenue, PII masking
+edge cases); failures return rows with `check_name`/`record_key`. To verify
+incremental correctness end to end, run `make validate` after loading both
+batches.
+
+Useful validation queries:
+
+```bash
+# 4 rows on 2018-04-13, mart lower than Finance
+make query Q="SELECT order_date, payment_method, order_count, amount FROM main.finance_daily_revenue WHERE order_date = DATE '2018-04-13' ORDER BY payment_method"
+# Mask unchanged, hash distinguishes customer 97's two email versions
+make query Q="SELECT customer_id, email_masked, LEFT(email_hash, 8) AS email_hash8, valid_from FROM main.customer_history WHERE customer_id = 97 ORDER BY valid_from"
+```
 
 ## Make targets
 
-Run `make help` for the list. Key targets: `setup`, `format`, `lint`
-(`check`), `load-finance`, `load-batch-1`, `load-batch-2`, `build`, `run`,
-`test`, `snapshot`, `summary`, `finance-report`, `tables`, `query`,
-`preview`, `verify-incremental`, `validate`, `full-refresh` (rebuilds local
-DB), `reset`, `clean`.
+Run `make help` for the list. Key targets: `setup`, `seed`, `format`, `lint`
+(`check`), `load-finance`, `load-batch-1`, `load-batch-2`, `backfill`,
+`cdc-health`, `build`, `run`, `test`, `unit-test`, `snapshot`, `summary`,
+`finance-report`, `tables`, `query`, `preview`, `verify-incremental`,
+`validate`, `full-refresh` (rebuilds local DB), `reset`, `clean`.
 
 ## Troubleshooting
 

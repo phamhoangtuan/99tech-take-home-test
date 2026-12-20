@@ -84,7 +84,14 @@ models:
     description: >
       Cleaned customer daily exports, one row per customer per export batch.
       Contains PII (name, email, phone) by design; only masked/hashed versions
-      should reach downstream marts.
+      should reach downstream marts. Tagged pii/meta pii=true; restrict in
+      warehouse roles.
+    config:
+      access: protected
+      tags: ['pii']
+      meta:
+        pii: true
+        pii_columns: ['first_name', 'last_name', 'email', 'phone']
     columns:
       - name: id
         data_tests:

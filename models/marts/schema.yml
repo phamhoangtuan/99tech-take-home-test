@@ -170,10 +170,13 @@ models:
 
   - name: customer_history
     description: >
-      Customer details with change history (SCD2), masked for downstream use.
-      One row per customer version; is_current marks the latest version. Name,
-      email and phone are masked by macros/mask_pii.sql; raw PII stays only in
-      the restricted upstream layers (raw, staging, intermediate, snapshot).
+      Customer details with change history (SCD2), masked and keyed-hashed
+      for downstream use. One row per customer version; is_current marks the
+      latest version. Name, email and phone are masked and email/phone are
+      SHA-256 hashed (PII_HASH_SALT) by macros/mask_pii.sql; raw PII stays
+      only in restricted upstream layers.
+    config:
+      tags: ['pii_masked']
     columns:
       - name: customer_version_id
         description: Surrogate key for a customer version (snapshot dbt_scd_id).
@@ -192,6 +195,14 @@ models:
         description: Email reduced to first character + '***@' + domain.
       - name: phone_masked
         description: Phone reduced to first 3 and last 3 characters.
+      - name: email_hash
+        description: SHA-256 of salt + normalized email (joins/change tracking).
+        data_tests:
+          - not_null
+      - name: phone_hash
+        description: SHA-256 of salt + normalized phone (joins/change tracking).
+        data_tests:
+          - not_null
       - name: is_test
         description: True for test accounts excluded from Finance revenue.
         data_tests:

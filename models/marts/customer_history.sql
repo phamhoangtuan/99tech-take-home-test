@@ -1,9 +1,8 @@
 -- Customer details with change history (SCD2), safe for downstream use.
 -- One row per customer version; is_current marks the latest version.
 --
--- PII handling: first_name, last_name, email and phone are masked here via
--- the macros in macros/mask_pii.sql. Raw PII values are only present in the
--- restricted upstream layers (raw -> staging -> intermediate -> snapshot).
+-- PII: masks + keyed SHA-256 hashes (email_hash, phone_hash) via
+-- macros/mask_pii.sql. Raw PII exists only upstream (restricted layers).
 
 SELECT
     dbt_scd_id AS customer_version_id,
@@ -12,6 +11,8 @@ SELECT
     {{ mask_name('last_name') }} AS last_name_masked,
     {{ mask_email('email') }} AS email_masked,
     {{ mask_phone('phone') }} AS phone_masked,
+    {{ hash_pii('email') }} AS email_hash,
+    {{ hash_pii('phone') }} AS phone_hash,
     is_test,
     created_at,
     updated_at,

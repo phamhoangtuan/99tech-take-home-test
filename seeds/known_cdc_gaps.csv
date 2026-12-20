@@ -1,0 +1,2 @@
+stream,gap_start_utc,gap_end_utc,affected_finance_date,expires_on,reason
+cdc_payments,2018-04-13 10:00:00,2018-04-13 13:59:59,2018-04-13,2027-12-31,Payments CDC zero events; backfill required before expiry

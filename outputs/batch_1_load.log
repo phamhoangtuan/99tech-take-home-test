@@ -1,20 +1,20 @@
 === load finance reference ===
 uv run python scripts/load_batch.py finance
 Loading Finance reference from data/finance_daily_revenue.csv
-  raw.finance_daily_revenue    31 rows (loaded 2026-12-19T15:38:24.739069+00:00)
+  raw.finance_daily_revenue    31 rows (loaded 2026-12-20T04:41:27.950756+00:00)
 
 Raw schema summary:
   raw.finance_daily_revenue         31 rows
 
 === load batch_1 ===
 uv run python scripts/load_batch.py batch_1
-Loading batch_1 from data/batch_1 at 2026-12-19T15:38:24.863053+00:00
+Loading batch_1 from data/batch_1 at 2026-12-20T04:41:28.076492+00:00
   raw.cdc_orders             + 3861 rows from data/batch_1/cdc_orders.csv
   raw.cdc_payments           + 3948 rows from data/batch_1/cdc_payments.csv (filled NULL for new column(s): gateway)
   raw.customer_exports       +  500 rows from data/batch_1/customers.csv
 
 Raw schema summary:
-  raw.cdc_orders         batch_1   3861 rows  (loaded_at 2026-12-19 22:38:24.863053+07:00)
-  raw.cdc_payments       batch_1   3948 rows  (loaded_at 2026-12-19 22:38:24.863053+07:00)
-  raw.customer_exports   batch_1    500 rows  (loaded_at 2026-12-19 22:38:24.863053+07:00)
+  raw.cdc_orders         batch_1   3861 rows  (loaded_at 2026-12-20 11:41:28.076492+07:00)
+  raw.cdc_payments       batch_1   3948 rows  (loaded_at 2026-12-20 11:41:28.076492+07:00)
+  raw.customer_exports   batch_1    500 rows  (loaded_at 2026-12-20 11:41:28.076492+07:00)
   raw.finance_daily_revenue         31 rows

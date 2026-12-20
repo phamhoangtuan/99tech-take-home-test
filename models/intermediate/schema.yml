@@ -5,7 +5,14 @@ models:
     description: >
       Current customer records: one row per customer present in the most
       recently landed daily export. Missing customers from the latest export
-      are excluded. Feeds the customers_snapshot. Contains PII.
+      are excluded. Feeds the customers_snapshot. Contains PII; tagged
+      pii/meta pii=true and restricted via warehouse roles.
+    config:
+      access: protected
+      tags: ['pii']
+      meta:
+        pii: true
+        pii_columns: ['first_name', 'last_name', 'email', 'phone']
     columns:
       - name: id
         description: customers.id.

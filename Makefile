@@ -6,21 +6,26 @@ DBT_FLAGS ?= --no-use-colors
 
 N ?= 20
 
-.PHONY: help setup format lint check load-finance load-batch-1 load-batch-2 \
-	build run test snapshot full-refresh summary finance-report \
-	verify-incremental validate tables query preview reset clean
+.PHONY: help setup seed format lint check load-finance load-batch-1 \
+	load-batch-2 backfill cdc-health build run test unit-test snapshot \
+	full-refresh summary finance-report verify-incremental validate \
+	tables query preview reset clean
 
 help:
 	@echo "Jaffle Shop dbt project targets:"
 	@echo "  setup               Install Python dependencies with uv (.venv)"
+	@echo "  seed                dbt seed (known CDC gap exceptions)"
 	@echo "  format              Format Python (ruff) and SQL (sqlfluff fix)"
 	@echo "  lint                Check Python and SQL formatting and lint"
 	@echo "  load-finance        Load Finance reference revenue CSV into raw"
 	@echo "  load-batch-1        Load batch_1 CDC events and customer export"
 	@echo "  load-batch-2        Load batch_2 (only after building on batch_1)"
-	@echo "  build               dbt build (models, snapshot and tests)"
+	@echo "  backfill            Replay missing CDC events: TABLE=cdc_payments FILE=path.csv"
+	@echo "  cdc-health          Detect zero-event hours vs known gap exceptions"
+	@echo "  build               dbt build (models, seed, snapshot and tests)"
 	@echo "  run                 dbt run (models and snapshot only)"
-	@echo "  test                dbt test (tests only)"
+	@echo "  test                dbt test (data tests only)"
+	@echo "  unit-test           pytest + dbt unit tests (revenue mart)"
 	@echo "  snapshot            dbt snapshot (customer history)"
 	@echo "  summary             Warehouse row counts and Finance reconciliation"
 	@echo "  finance-report      Detailed Finance difference analysis"
@@ -29,21 +34,24 @@ help:
 	@echo "  preview             Preview rows: make preview TABLE=main.orders N=20"
 	@echo "  full-refresh        dbt build --full-refresh (rebuilds local tables)"
 	@echo "  verify-incremental  Compare current DB with a full refresh in a temp copy"
-	@echo "  validate            lint + build + verify-incremental"
+	@echo "  validate            lint + build + unit-test + verify-incremental"
 	@echo "  reset               Delete the local DuckDB warehouse file"
 	@echo "  clean               Delete warehouse and dbt artifacts"
+
+seed:
+	$(DBT) seed $(DBT_FLAGS)
 
 setup:
 	$(UV) sync
 
 format:
-	$(UV) run ruff format scripts
-	$(UV) run ruff check --fix scripts
+	$(UV) run ruff format scripts python_tests
+	$(UV) run ruff check --fix scripts python_tests
 	DBT_PROFILES_DIR=. $(UV) run sqlfluff fix models snapshots tests
 
 lint:
-	$(UV) run ruff format --check scripts
-	$(UV) run ruff check scripts
+	$(UV) run ruff format --check scripts python_tests
+	$(UV) run ruff check scripts python_tests
 	DBT_PROFILES_DIR=. $(UV) run sqlfluff lint models snapshots tests
 
 check: lint
@@ -57,6 +65,13 @@ load-batch-1:
 load-batch-2:
 	$(UV) run python scripts/load_batch.py batch_2
 
+backfill:
+	@test -n "$(TABLE)" -a -n "$(FILE)" || (echo 'Usage: make backfill TABLE=cdc_payments FILE=path.csv [BATCH=label]'; exit 1)
+	$(UV) run python scripts/load_batch.py backfill --table "$(TABLE)" --file "$(FILE)" $(if $(BATCH),--batch "$(BATCH)")
+
+cdc-health:
+	$(UV) run python scripts/cdc_gap_monitor.py
+
 build:
 	$(DBT) build $(DBT_FLAGS)
 
@@ -65,6 +80,10 @@ run:
 
 test:
 	$(DBT) test $(DBT_FLAGS)
+
+unit-test:
+	$(UV) run pytest -q
+	$(DBT) test $(DBT_FLAGS) --select test_type:unit
 
 snapshot:
 	$(DBT) snapshot $(DBT_FLAGS)
@@ -89,7 +108,7 @@ preview:
 	@test -n "$(TABLE)" || (echo 'Usage: make preview TABLE=main.orders N=20'; exit 1)
 	$(UV) run python scripts/query.py --table "$(TABLE)" --limit $(N)
 
-validate: lint build verify-incremental
+validate: lint build unit-test verify-incremental
 
 verify-incremental:
 	@tmp=$$(mktemp -d); \
@@ -110,4 +129,4 @@ reset:
 	rm -f jaffle_shop.duckdb jaffle_shop.duckdb.wal
 
 clean: reset
-	rm -rf target logs dbt_packages dbt_internal_packages
+	rm -rf target logs dbt_packages dbt_internal_packages .pytest_cache

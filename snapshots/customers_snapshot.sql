@@ -7,6 +7,8 @@
         strategy='timestamp',
         updated_at='updated_at',
         hard_deletes='invalidate',
+        tags=['pii'],
+        meta={'pii': true},
     )
 }}
 

@@ -5,6 +5,8 @@ Usage:
     uv run python scripts/load_batch.py batch_1
     uv run python scripts/load_batch.py batch_2   # after batch 1 build
     uv run python scripts/load_batch.py finance   # Finance's reference revenue
+    uv run python scripts/load_batch.py backfill --table cdc_payments \
+        --file path/to/missing_events.csv [--batch label]
 
 Raw columns land as VARCHAR; re-running a batch replaces only that batch's
 rows in a transaction (`_batch`, `_loaded_at` tags). Missing optional columns
@@ -79,6 +81,13 @@ BATCHES = ('batch_1', 'batch_2')
 
 def _quote(columns: tuple[str, ...]) -> str:
     return ', '.join(f'"{column}"' for column in columns)
+
+
+def _display(path: Path) -> str:
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
 
 
 def _csv_columns(con: duckdb.DuckDBPyConnection, path: Path) -> list[str]:
@@ -161,10 +170,7 @@ def _batch_table(
         if skipped
         else ''
     )
-    print(
-        f'  raw.{table:<22} +{rows:>5} rows from '
-        f'{path.relative_to(ROOT)}{suffix}'
-    )
+    print(f'  raw.{table:<22} +{rows:>5} rows from {_display(path)}{suffix}')
 
 
 def load_batch(
@@ -181,17 +187,30 @@ def load_batch(
             )
     loaded_at = datetime.now(UTC)
     print(
-        f'Loading {batch} from {batch_dir.relative_to(ROOT)} '
-        f'at {loaded_at.isoformat()}'
+        f'Loading {batch} from {_display(batch_dir)} at {loaded_at.isoformat()}'
     )
     with _transaction(con):
         for table, (_, _, filename) in TABLES.items():
             _batch_table(con, table, batch_dir / filename, batch, loaded_at)
 
 
+def load_backfill(
+    con: duckdb.DuckDBPyConnection, table: str, path: Path, batch: str
+) -> None:
+    """Append late/missing CDC events; picked up by the next dbt build."""
+    if table not in ('cdc_orders', 'cdc_payments'):
+        raise ValueError(
+            f'Backfill supports cdc_orders or cdc_payments, got {table}'
+        )
+    loaded_at = datetime.now(UTC)
+    print(f'Backfilling raw.{table} from {_display(path)} as {batch}')
+    with _transaction(con):
+        _batch_table(con, table, path, batch, loaded_at)
+
+
 def load_finance(con: duckdb.DuckDBPyConnection, path: Path) -> None:
     loaded_at = datetime.now(UTC)
-    print(f'Loading Finance reference from {path.relative_to(ROOT)}')
+    print(f'Loading Finance reference from {_display(path)}')
     table, expected, _ = FINANCE
     columns = _csv_columns(con, path)
     select_list = _select_list(columns, expected, set(), path)
@@ -230,21 +249,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         'target',
-        choices=[*BATCHES, 'finance'],
-        help="batch to load, or 'finance' for the reference revenue CSV",
+        choices=[*BATCHES, 'finance', 'backfill'],
+        help="batch to load, 'finance', or 'backfill' (with --table/--file)",
     )
-    parser.add_argument(
-        '--db',
-        type=Path,
-        default=DEFAULT_DB,
-        help=f'DuckDB database path (default: {DEFAULT_DB.name})',
-    )
+    parser.add_argument('--db', type=Path, default=DEFAULT_DB)
+    parser.add_argument('--table', choices=['cdc_orders', 'cdc_payments'])
+    parser.add_argument('--file', type=Path, help='backfill CSV path')
+    parser.add_argument('--batch', help='backfill batch label')
     args = parser.parse_args()
+
+    if args.target == 'backfill' and not (args.table and args.file):
+        parser.error('backfill requires --table and --file')
 
     con = duckdb.connect(str(args.db))
     try:
         _create_tables(con)
-        if args.target == 'finance':
+        if args.target == 'backfill':
+            batch = args.batch or f'backfill_{args.table}'
+            load_backfill(con, args.table, args.file, batch)
+        elif args.target == 'finance':
             load_finance(con, DATA / FINANCE[2])
         else:
             load_batch(con, args.target, DATA / args.target)

@@ -1,8 +1,11 @@
 -- Data-quality assertions for finance_daily_revenue: grain, values and
--- reconciliation with Finance's reference CSV over 2018-04-10..16.
--- Reconciliation activates once orders through 2018-04-16 have landed;
--- under-counts on 2018-04-13 are tolerated (documented payments CDC gap).
--- Returns (check_name, record_key) for each violation.
+-- reconciliation with Finance's reference CSV.
+-- Reconciliation activates once orders through the Finance max date land.
+-- Under-counts on a date covered by an active (unexpired, unresolved) CDC gap
+-- exception are tolerated; everything else fails. Returns (check_name,
+-- record_key) for each violation.
+
+{% set as_of = var('reconciliation_as_of', none) %}
 
 WITH finance AS (
     SELECT * FROM {{ ref('stg_finance_daily_revenue') }}
@@ -10,7 +13,11 @@ WITH finance AS (
 
 mart AS (
     SELECT * FROM {{ ref('finance_daily_revenue') }}
-    WHERE order_date BETWEEN DATE '2018-04-10' AND DATE '2018-04-16'
+    WHERE order_date BETWEEN (
+        SELECT MIN(finance.order_date) FROM finance
+    ) AND (
+        SELECT MAX(finance.order_date) FROM finance
+    )
 ),
 
 period_loaded AS (
@@ -19,6 +26,22 @@ period_loaded AS (
             SELECT MAX(finance.order_date) FROM finance
         ) AS is_loaded
     FROM {{ ref('orders') }}
+),
+
+active_exceptions AS (
+    SELECT CAST(e.affected_finance_date AS DATE) AS finance_date
+    FROM {{ ref('known_cdc_gaps') }} AS e
+    WHERE
+        e.stream = 'cdc_payments'
+        AND CAST(e.expires_on AS DATE)
+        >= {% if as_of %}DATE '{{ as_of }}'{% else %}CURRENT_DATE{% endif %}
+        AND NOT EXISTS (
+            SELECT 1
+            FROM {{ ref('stg_cdc_payments') }} AS p
+            WHERE
+                p.source_ts >= CAST(e.gap_start_utc AS TIMESTAMP)
+                AND p.source_ts <= CAST(e.gap_end_utc AS TIMESTAMP)
+        )
 ),
 
 diffs AS (
@@ -69,7 +92,11 @@ checks AS (
     WHERE
         period_loaded.is_loaded
         AND (
-            diffs.order_date <> DATE '2018-04-13'
+            NOT EXISTS (
+                SELECT 1
+                FROM active_exceptions AS e
+                WHERE e.finance_date = diffs.order_date
+            )
             OR COALESCE(diffs.mart_orders, 0) > diffs.finance_orders
             OR COALESCE(diffs.mart_amount, 0) > diffs.finance_amount
         )

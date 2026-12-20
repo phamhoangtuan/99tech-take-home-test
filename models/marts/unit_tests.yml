@@ -1,0 +1,52 @@
+version: 2
+
+unit_tests:
+  - name: test_finance_daily_revenue_edge_cases
+    description: >
+      Split-method order, multiple success payments on one method, failed and
+      pending payments, deleted payment/order, returned order, test customer,
+      unknown customer kept, negative adjustment and zero amount.
+    model: finance_daily_revenue
+    given:
+      - input: ref('orders')
+        format: csv
+        rows: |
+          id,user_id,status,created_at,is_deleted
+          1,10,completed,2018-04-10 10:00:00,false
+          2,11,completed,2018-04-10 11:00:00,false
+          3,10,returned,2018-04-10 12:00:00,false
+          4,12,completed,2018-04-10 13:00:00,true
+          5,99,completed,2018-04-11 09:00:00,false
+          6,10,completed,2018-04-11 10:00:00,false
+          7,10,completed,2018-04-11 11:00:00,false
+      - input: ref('payments')
+        format: csv
+        rows: |
+          id,order_id,payment_method,amount_cents,status,is_deleted
+          101,1,credit_card,1200,success,false
+          102,1,coupon,300,success,false
+          103,2,credit_card,5000,success,false
+          104,3,credit_card,4000,success,false
+          105,4,credit_card,6000,success,false
+          106,4,credit_card,100,success,true
+          107,5,bank_transfer,2500,success,false
+          108,6,credit_card,1000,success,false
+          109,6,credit_card,500,success,false
+          110,6,credit_card,999,failed,false
+          111,6,credit_card,888,pending,false
+          112,1,credit_card,-50,success,false
+          113,7,coupon,0,success,false
+      - input: ref('int_customers_current')
+        format: csv
+        rows: |
+          id,is_test
+          10,false
+          11,true
+          12,false
+    expect:
+      rows:
+        - {order_date: '2018-04-10', payment_method: credit_card, order_count: 1, amount: 11.50}
+        - {order_date: '2018-04-10', payment_method: coupon, order_count: 1, amount: 3.00}
+        - {order_date: '2018-04-11', payment_method: bank_transfer, order_count: 1, amount: 25.00}
+        - {order_date: '2018-04-11', payment_method: credit_card, order_count: 1, amount: 15.00}
+        - {order_date: '2018-04-11', payment_method: coupon, order_count: 1, amount: 0.00}
