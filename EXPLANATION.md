@@ -181,7 +181,7 @@ differences both directions, schemas identical → PASS. Evidence:
 | `models/marts/customer_history.sql` + `macros/mask_pii.sql` | Masked + keyed-hashed SCD2 mart. |
 | `snapshots/customers_snapshot.sql` | dbt timestamp snapshot + invalidate. |
 | `tests/*.sql` | 4 assertion suites (CDC/current-state, customer history, Finance revenue, PII edge cases). |
-| `Makefile` | All commands (see `MANUAL.md`). |
+| `Makefile` | All commands plus `make all` end-to-end workflow (see `MANUAL.md`). |
 | `pyproject.toml`, `.sqlfluff`, `dbt_project.yml`, `profiles.yml` | uv deps, ruff (80 cols, single quotes), SQLFluff (dbt templater, uppercase keywords, DuckDB), dbt config, DuckDB profile. |
 
 Tooling notes: SQLFluff uses the dbt templater and skips `macros/` (Jinja);

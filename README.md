@@ -18,6 +18,12 @@ history with masked PII, and a daily revenue mart reconciled against Finance.
 ## Quick start
 
 ```bash
+make all                 # clean -> setup/lint/seed -> batch 1 -> batch 2 -> all checks
+```
+
+Or step by step:
+
+```bash
 uv sync                  # or: make setup
 make load-finance
 make load-batch-1

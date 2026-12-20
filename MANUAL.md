@@ -246,10 +246,46 @@ make query Q="SELECT order_date, payment_method, order_count, amount FROM main.f
 make query Q="SELECT customer_id, email_masked, LEFT(email_hash, 8) AS email_hash8, valid_from FROM main.customer_history WHERE customer_id = 97 ORDER BY valid_from"
 ```
 
+## 7. One-command end-to-end (`make all`)
+
+```bash
+make all
+```
+
+Runs the full workflow sequentially from a clean local warehouse and stops on
+the first failure:
+
+1. `clean` (warehouse, `target/`, logs, dbt packages, caches)
+2. `setup` (`uv sync`) and `lint` (ruff + SQLFluff)
+3. `seed` (loads `known_cdc_gaps`; `build` also reseeds)
+4. `load-finance`, `load-batch-1`
+5. `build` (models + seed + snapshot + 89 data tests + 1 unit test)
+6. `summary`
+7. `tables`, `preview TABLE=main.orders N=5`, sample `query`
+8. `load-batch-2`
+9. `build` (incremental) and `test` (data + unit tests)
+10. `summary`, `finance-report`, `cdc-health`
+11. `unit-test` (8 pytest + 1 dbt unit test)
+12. `verify-incremental` (full refresh on a temp copy, then row/schema diff)
+
+Verified result: **`==> ALL STEPS PASSED`** (builds `PASS=101`, test
+`PASS=90`, pytest `8 passed`, incremental comparison `PASS`).
+
+Coverage notes:
+- `backfill` mutates the real raw table, so it is tested in temp databases by
+  `unit-test`, not run by `all`.
+- `full-refresh` is run on a temp copy by `verify-incremental`; direct
+  `make full-refresh` is intentionally excluded (it rebuilds the local DB).
+- `make run` / `make snapshot` are covered inside `build`; `format` is
+  excluded from `all` because it rewrites files (`lint` only checks).
+- `make all` rebuilds the local `jaffle_shop.duckdb` but does not overwrite
+  committed `outputs/` evidence; use the `tee` snippets in this manual if you
+  need to regenerate those files.
+
 ## Make targets
 
-Run `make help` for the list. Key targets: `setup`, `seed`, `format`, `lint`
-(`check`), `load-finance`, `load-batch-1`, `load-batch-2`, `backfill`,
+Run `make help` for the list. Key targets: `all`, `setup`, `seed`, `format`,
+`lint` (`check`), `load-finance`, `load-batch-1`, `load-batch-2`, `backfill`,
 `cdc-health`, `build`, `run`, `test`, `unit-test`, `snapshot`, `summary`,
 `finance-report`, `tables`, `query`, `preview`, `verify-incremental`,
 `validate`, `full-refresh` (rebuilds local DB), `reset`, `clean`.

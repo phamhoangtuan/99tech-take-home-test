@@ -6,13 +6,14 @@ DBT_FLAGS ?= --no-use-colors
 
 N ?= 20
 
-.PHONY: help setup seed format lint check load-finance load-batch-1 \
+.PHONY: all help setup seed format lint check load-finance load-batch-1 \
 	load-batch-2 backfill cdc-health build run test unit-test snapshot \
 	full-refresh summary finance-report verify-incremental validate \
 	tables query preview reset clean
 
 help:
 	@echo "Jaffle Shop dbt project targets:"
+	@echo "  all                 Clean -> setup/lint/seed -> batch 1 -> batch 2 -> checks"
 	@echo "  setup               Install Python dependencies with uv (.venv)"
 	@echo "  seed                dbt seed (known CDC gap exceptions)"
 	@echo "  format              Format Python (ruff) and SQL (sqlfluff fix)"
@@ -37,6 +38,38 @@ help:
 	@echo "  validate            lint + build + unit-test + verify-incremental"
 	@echo "  reset               Delete the local DuckDB warehouse file"
 	@echo "  clean               Delete warehouse and dbt artifacts"
+
+all:
+	@echo "==> clean everything"
+	@$(MAKE) --no-print-directory clean
+	@echo "==> setup and lint"
+	@$(MAKE) --no-print-directory setup
+	@$(MAKE) --no-print-directory lint
+	@echo "==> seed CDC gap exceptions"
+	@$(MAKE) --no-print-directory seed
+	@echo "==> load Finance reference and batch 1"
+	@$(MAKE) --no-print-directory load-finance
+	@$(MAKE) --no-print-directory load-batch-1
+	@echo "==> build, test and summarize batch 1"
+	@$(MAKE) --no-print-directory build
+	@$(MAKE) --no-print-directory summary
+	@echo "==> query tools on batch 1"
+	@$(MAKE) --no-print-directory tables
+	@$(MAKE) --no-print-directory preview TABLE=main.orders N=5
+	@$(MAKE) --no-print-directory query Q="SELECT COUNT(*) AS orders, COUNT(*) FILTER (WHERE is_deleted) AS deleted FROM main.orders"
+	@echo "==> load batch 2, incremental build, test and summarize"
+	@$(MAKE) --no-print-directory load-batch-2
+	@$(MAKE) --no-print-directory build
+	@$(MAKE) --no-print-directory test
+	@$(MAKE) --no-print-directory summary
+	@echo "==> Finance report and CDC gap health"
+	@$(MAKE) --no-print-directory finance-report
+	@$(MAKE) --no-print-directory cdc-health
+	@echo "==> unit tests (pytest + dbt unit test)"
+	@$(MAKE) --no-print-directory unit-test
+	@echo "==> verify incremental build equals full refresh (temp copy)"
+	@$(MAKE) --no-print-directory verify-incremental
+	@echo "==> ALL STEPS PASSED"
 
 seed:
 	$(DBT) seed $(DBT_FLAGS)
@@ -129,4 +162,5 @@ reset:
 	rm -f jaffle_shop.duckdb jaffle_shop.duckdb.wal
 
 clean: reset
-	rm -rf target logs dbt_packages dbt_internal_packages .pytest_cache
+	rm -rf target logs dbt_packages dbt_internal_packages .pytest_cache \
+		.user.yml scripts/__pycache__ python_tests/__pycache__
