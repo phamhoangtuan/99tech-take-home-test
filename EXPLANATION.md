@@ -15,7 +15,7 @@ How to run is in [`MANUAL.md`](MANUAL.md); overview is in [`README.md`](README.m
 | Cross-stream arrival: 3 batch-1 payments belong to orders 1589/1688 that only land in batch 2. | Payments→orders referential test activates only once the full Apr 10–16 period has landed. |
 | Multiple payments/methods per order: 418 orders have >1 successful payment; 414 use >1 method. | `order_count = COUNT(DISTINCT order_id)` per method; `amount = SUM(amount_cents)/100`. |
 | `amount` is in cents; 3 zero-amount payments; payment 2186 = **-3900 cents** (`pending→success`). | Renamed `amount_cents`; divide by 100 only in the mart; negative/zero kept because Finance includes them. |
-| Payments CDC gap: zero events (inserts and updates) on **2018-04-13 10:00–13:59 UTC**; last before `P0003345` 09:59:15, first after `P0003297` 14:00:15. Orders stream is normal. | Detected by `scripts/cdc_gap_monitor.py`; tolerance is the expiring `seeds/known_cdc_gaps.csv` row, lifted on expiry or once backfilled (`make backfill`). |
+| Payments CDC gap: zero events (inserts and updates) on **2018-04-13 10:00–13:59 UTC**; last before `P0003345` 09:59:15, first after `P0003297` 14:00:15. Orders stream is normal. | Detected by `scripts/ops.py cdc-health`; tolerance is the expiring `seeds/known_cdc_gaps.csv` row, lifted on expiry or once backfilled (`make backfill`). |
 | Timezone trap: session TZ here is `Asia/Ho_Chi_Minh`; `TIMESTAMPTZ::DATE` shifts `23:56 UTC` to next day. | `utc_timestamp` macro stores UTC-naive `TIMESTAMP`; all date logic is UTC. |
 
 ## 2. Structure and why
@@ -23,7 +23,7 @@ How to run is in [`MANUAL.md`](MANUAL.md); overview is in [`README.md`](README.m
 `raw` (VARCHAR as-landed) → `staging` (views, typed/deduped/UTC) →
 `intermediate` (latest customer export) → `marts` + `snapshots` → `tests`.
 
-- **Raw** (`scripts/load_batch.py`): append-only per batch, tagged
+- **Raw** (`scripts/ops.py`): append-only per batch, tagged
   `_batch`/`_loaded_at`; re-running a batch deletes and reinserts only that
   batch in a transaction; refuses `batch_2` before `batch_1`; validates CSV
   headers; NULL-fills optional drift columns; keeps customer exports separate;
@@ -157,7 +157,7 @@ events in the gap window, and `make backfill` + build replays missing events.
 
 `make verify-incremental` copies project + current DB to a temp dir, runs
 `dbt build --full-refresh` there, and compares real incremental DB (read-only)
-with the temp copy using `scripts/compare_incremental_vs_full_refresh.py`:
+with the temp copy using `scripts/ops.py compare`:
 row counts, `DESCRIBE` schema and `EXCEPT ALL` both ways for `orders`,
 `payments`, `finance_daily_revenue`. Result: 3,055 / 3,633 / 120 rows, 0
 differences both directions, schemas identical → PASS. Evidence:
@@ -168,8 +168,7 @@ differences both directions, schemas identical → PASS. Evidence:
 
 | File | Role |
 | --- | --- |
-| `scripts/load_batch.py` | Raw loader (batch_1/batch_2/finance/backfill), header validation + drift NULL-fill, idempotent per-batch transaction, order guard. |
-| `scripts/cdc_gap_monitor.py` | Zero-event hour detector vs expiring `known_cdc_gaps` seed; exits non-zero on unknown/expired gaps. |
+| `scripts/ops.py` | Single CLI: load/backfill (header validation, drift NULL-fill, idempotent transactions, order guard), query, summary, finance-report, cdc-health and compare. |
 | `seeds/known_cdc_gaps.csv` + `seeds/schema.yml` | Data-driven expiring reconciliation exceptions and seed tests. |
 | `models/marts/unit_tests.yml` | dbt unit test for revenue mart edge cases. |
 | `python_tests/` | pytest unit tests for loader/backfill and CDC gap monitor. |
@@ -182,9 +181,6 @@ differences both directions, schemas identical → PASS. Evidence:
 | `models/marts/customer_history.sql` + `macros/mask_pii.sql` | Masked + keyed-hashed SCD2 mart. |
 | `snapshots/customers_snapshot.sql` | dbt timestamp snapshot + invalidate. |
 | `tests/*.sql` | 4 assertion suites (CDC/current-state, customer history, Finance revenue, PII edge cases). |
-| `scripts/warehouse_summary.py` | Row counts + Finance diff summary. |
-| `scripts/finance_diff_analysis.py` | Detailed gap evidence report. |
-| `scripts/compare_incremental_vs_full_refresh.py` | Count/schema/`EXCEPT ALL` comparison, non-zero exit on mismatch. |
 | `Makefile` | All commands (see `MANUAL.md`). |
 | `pyproject.toml`, `.sqlfluff`, `dbt_project.yml`, `profiles.yml` | uv deps, ruff (80 cols, single quotes), SQLFluff (dbt templater, uppercase keywords, DuckDB), dbt config, DuckDB profile. |
 

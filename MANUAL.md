@@ -52,7 +52,7 @@ make reset
   | tee outputs/batch_1_load.log
 DBT_PROFILES_DIR=. uv run dbt build --no-use-colors 2>&1 \
   | tee outputs/batch_1_dbt_build.log
-uv run python scripts/warehouse_summary.py | tee outputs/batch_1_summary.txt
+uv run python scripts/ops.py summary | tee outputs/batch_1_summary.txt
 ```
 
 ## 3. Load batch 2 and build incrementally
@@ -75,12 +75,12 @@ Expected after batch 2: `orders` 3,055 (3,042 live, 13 deleted), `payments`
 Reproduce `outputs/batch_2_*` and Finance analysis:
 
 ```bash
-uv run python scripts/load_batch.py batch_2 2>&1 \
+uv run python scripts/ops.py load batch_2 2>&1 \
   | tee outputs/batch_2_load.log
 DBT_PROFILES_DIR=. uv run dbt build --no-use-colors 2>&1 \
   | tee outputs/batch_2_dbt_build.log
-uv run python scripts/warehouse_summary.py | tee outputs/batch_2_summary.txt
-uv run python scripts/finance_diff_analysis.py \
+uv run python scripts/ops.py summary | tee outputs/batch_2_summary.txt
+uv run python scripts/ops.py finance-report \
   | tee outputs/finance_diff_analysis.txt
 ```
 
@@ -109,7 +109,7 @@ Known gaps live in `seeds/known_cdc_gaps.csv` (`stream`, `gap_start_utc`,
 
 ```bash
 make cdc-health     # 4 known gap hours on 2018-04-13 10:00-13:00, KNOWN_ACTIVE
-uv run python scripts/cdc_gap_monitor.py --as-of 2028-01-01   # KNOWN_EXPIRED, exit 1
+uv run python scripts/ops.py cdc-health --as-of 2028-01-01   # KNOWN_EXPIRED, exit 1
 ```
 
 The Finance reconciliation test tolerates under-counts only while an
@@ -168,7 +168,7 @@ cp jaffle_shop.duckdb "$tmp/project/jaffle_shop.duckdb"
 (cd "$tmp/project" && DBT_PROFILES_DIR=. \
   "$repo/.venv/bin/dbt" build --full-refresh --no-use-colors) \
   > outputs/full_refresh_dbt_build.log 2>&1
-uv run python scripts/compare_incremental_vs_full_refresh.py \
+uv run python scripts/ops.py compare \
   --incremental-db "$repo/jaffle_shop.duckdb" \
   --full-refresh-db "$tmp/project/jaffle_shop.duckdb" \
   | tee outputs/incremental_vs_full_refresh.txt
@@ -189,7 +189,7 @@ make query Q="SELECT * FROM main.finance_daily_revenue LIMIT 10"
 make query Q="DESCRIBE main.orders"
 ```
 
-Equivalent direct command: `uv run python scripts/query.py "SELECT ..."`.
+Equivalent direct command: `uv run python scripts/ops.py query "SELECT ..."`.
 Use `--table`/`--limit`/`--tables` for the preview/list forms, and `--db path`
 to point at another DuckDB file.
 

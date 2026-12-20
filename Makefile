@@ -57,20 +57,20 @@ lint:
 check: lint
 
 load-finance:
-	$(UV) run python scripts/load_batch.py finance
+	$(UV) run python scripts/ops.py load finance
 
 load-batch-1:
-	$(UV) run python scripts/load_batch.py batch_1
+	$(UV) run python scripts/ops.py load batch_1
 
 load-batch-2:
-	$(UV) run python scripts/load_batch.py batch_2
+	$(UV) run python scripts/ops.py load batch_2
 
 backfill:
 	@test -n "$(TABLE)" -a -n "$(FILE)" || (echo 'Usage: make backfill TABLE=cdc_payments FILE=path.csv [BATCH=label]'; exit 1)
-	$(UV) run python scripts/load_batch.py backfill --table "$(TABLE)" --file "$(FILE)" $(if $(BATCH),--batch "$(BATCH)")
+	$(UV) run python scripts/ops.py backfill --table "$(TABLE)" --file "$(FILE)" $(if $(BATCH),--batch "$(BATCH)")
 
 cdc-health:
-	$(UV) run python scripts/cdc_gap_monitor.py
+	$(UV) run python scripts/ops.py cdc-health
 
 build:
 	$(DBT) build $(DBT_FLAGS)
@@ -92,21 +92,21 @@ full-refresh:
 	$(DBT) build --full-refresh $(DBT_FLAGS)
 
 summary:
-	$(UV) run python scripts/warehouse_summary.py
+	$(UV) run python scripts/ops.py summary
 
 finance-report:
-	$(UV) run python scripts/finance_diff_analysis.py
+	$(UV) run python scripts/ops.py finance-report
 
 tables:
-	$(UV) run python scripts/query.py --tables
+	$(UV) run python scripts/ops.py query --tables
 
 query:
 	@test -n "$(Q)" || (echo 'Usage: make query Q="SELECT ..."'; exit 1)
-	$(UV) run python scripts/query.py "$(Q)"
+	$(UV) run python scripts/ops.py query "$(Q)"
 
 preview:
 	@test -n "$(TABLE)" || (echo 'Usage: make preview TABLE=main.orders N=20'; exit 1)
-	$(UV) run python scripts/query.py --table "$(TABLE)" --limit $(N)
+	$(UV) run python scripts/ops.py query --table "$(TABLE)" --limit $(N)
 
 validate: lint build unit-test verify-incremental
 
@@ -121,7 +121,7 @@ verify-incremental:
 	( cd "$$tmp/project" && DBT_PROFILES_DIR=. \
 		"$(CURDIR)/.venv/bin/dbt" build --full-refresh --no-use-colors \
 		> full_refresh.log 2>&1 ) || { tail -30 "$$tmp/project/full_refresh.log"; exit 1; }; \
-	$(UV) run python scripts/compare_incremental_vs_full_refresh.py \
+	$(UV) run python scripts/ops.py compare \
 		--incremental-db "$(CURDIR)/jaffle_shop.duckdb" \
 		--full-refresh-db "$$tmp/project/jaffle_shop.duckdb"
 
